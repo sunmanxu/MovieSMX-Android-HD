@@ -1,0 +1,15 @@
+{
+  "appId": "cn.sunmanxu.moviesmx.tablet",
+  "appName": "MovieSMX 平板版",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true,
+    "webContentsDebuggingEnabled": true,
+    "useLegacyBridge": false
+  },
+  "plugins": {}
+}

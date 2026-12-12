@@ -1,0 +1,43 @@
+/* 平板端专属覆盖：桌面版 app.css 原样保留，这里只处理触摸与安卓 WebView 的差异 */
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+#root {
+  height: 100%;
+}
+
+/* 输入框仍然要能选中、能长按 */
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* 桌面版的窗口按钮、检查更新、键盘提示，平板上一律不需要 */
+.win-bar,
+.win-btn,
+.upd-btn,
+.ver-ok,
+.ver-new,
+.search-kbd {
+  display: none !important;
+}
+
+/* 点击态：桌面版靠 hover，平板没有 hover，给按下的反馈 */
+@media (hover: none) {
+  button:active,
+  .vod-card:active,
+  .poster:active {
+    transform: scale(0.97);
+    transition: transform 0.08s ease;
+  }
+}

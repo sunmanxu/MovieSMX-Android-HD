@@ -1,0 +1,52 @@
+import type { AppSettings, FavoriteItem, HistoryItem, Subscription } from '@shared/types'
+import { JsonFile, dataDirPath } from './store'
+
+/** 片库结构，与桌面版 library.json 完全一致，方便以后互通 */
+export interface Library {
+  history: HistoryItem[]
+  favorites: FavoriteItem[]
+  migratedAt?: number
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  accent: '#3b82f6',
+  homeLimit: 18,
+  autoNext: true,
+  danmaku: true,
+  danmakuOpacity: 0.85,
+  danmakuArea: 0.5,
+  danmakuFontSize: 25,
+  danmakuLineGap: 1.6,
+  danmakuSpeed: 150,
+  danmakuNoOverlap: true
+}
+
+export const settingsStore = new JsonFile<AppSettings>('settings.json', DEFAULT_SETTINGS)
+export const subsStore = new JsonFile<Subscription[]>('subs.json', [])
+export const libStore = new JsonFile<Library>('library.json', { history: [], favorites: [] })
+
+export async function bootStores(): Promise<void> {
+  await Promise.all([
+    settingsStore.load(DEFAULT_SETTINGS),
+    subsStore.load([]),
+    libStore.load({ history: [], favorites: [] })
+  ])
+}
+
+export function getSettings(): AppSettings {
+  return settingsStore.get()
+}
+
+export function setSettings(patch: Partial<AppSettings>): AppSettings {
+  const next = { ...settingsStore.get(), ...patch }
+  settingsStore.set(next)
+  return next
+}
+
+export async function appInfo(): Promise<{ version: string; userData: string; platform: string }> {
+  return { version: '0.1.0', userData: await dataDirPath(), platform: 'android' }
+}
+
+export function newId(prefix: string): string {
+  return `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+}
