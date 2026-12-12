@@ -837,7 +837,7 @@ export function Player(): JSX.Element {
        * 跟着控制条一起淡出。样式见 .mx-ctl / .mx-dm-ic：透明底，只有图标和字形。
        *
        * 左区：上一集(5) 播放(10) 下一集(15) 音量(20) 时间(30)
-       * 右区：选集(5) 弹幕开关(10) 弹幕设置(11) 截图(20) 设置(30) 画中画(40) 网页全屏(60) 全屏(70)
+       * 右区：弹幕统计(9) 弹幕开关(10) 弹幕设置(11) 设置(30) 选集(40)
        */
       const ctl = art.controls
       ctlRef.current = {}
@@ -865,7 +865,8 @@ export function Player(): JSX.Element {
       mountCtl('mxNext', 15, 'left', ctlIcon('skipNext'), '下一集', () => {
         if (live.current.next >= 0) goTo(lineIndex, live.current.next)
       })
-      mountCtl('mxEp', 5, 'right', ctlHtml('layers', '选集'), '选集', () => setDrawer((v) => !v))
+      // 选集放最右：index 越大越靠右，设置是 30，所以给它 40
+      mountCtl('mxEp', 40, 'right', ctlHtml('layers', '选集'), '选集', () => setDrawer((v) => !v))
       // 弹幕按钮左边一行小字：本集共有 N 条弹幕（来源为 xx），点它等于打开弹幕设置
       mountCtl('mxDmInfo', 9, 'right', dmInfoHtml(dmRef.current, live.current.dmOn), '', () => {
         setDmPanel(true)
