@@ -34,6 +34,12 @@ body,
   margin: 0;
 }
 
+/* edge-to-edge 之后 WebView 背景是透明的，状态栏 / 任务栏那一条露的就是这里 ——
+   必须垫上软件自己的底色，否则会露出 WebView 的白色默认底（看起来像一条白条） */
+html {
+  background: var(--bg);
+}
+
 body {
   background: var(--bg);
   color: var(--text);

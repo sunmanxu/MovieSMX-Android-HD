@@ -37,42 +37,65 @@ textarea {
   --inset-right: 0px;
 }
 
+/*
+ * 系统栏（状态栏 / 任务栏）统一约定 —— 参照 MusicSMX 安卓版：
+ *
+ * 原生侧把系统栏做成完全透明、关掉对比度遮罩，WebView 铺满整屏；
+ * 所以这里**不能**给 .app 加 padding —— 那会在底部 / 顶部垫出一条纯色空白带。
+ * 正确做法是让背景一路铺到屏幕最边上，只在「顶栏 / 侧栏 / 内容区」这些
+ * 可交互容器内部留白，系统栏图标就像浮在界面上一样。
+ */
 .app {
   box-sizing: border-box;
   height: 100dvh;
-  /*
-   * 系统任务栏常驻、界面主动让位（所有安卓项目的统一做法）：
-   * 顶部按状态栏真实高度留白；底部固定留出一条 32px 的空白带给任务栏 / 手势条，
-   * 系统若另外报了 inset（三键导航、悬浮任务栏）就取更大的那个。
-   */
-  padding-top: var(--inset-top);
-  padding-right: var(--inset-right);
-  padding-left: var(--inset-left);
-  padding-bottom: max(var(--inset-bottom), 32px);
 }
 
-/* 桌面版给窗口按钮留的右侧空位，平板没有窗口按钮，收掉 */
+/* 顶栏：状态栏高度吃进自身高度和 padding，顶栏底色一直延伸到屏幕最上沿 */
 .topbar {
+  height: calc(58px + var(--inset-top));
+  flex: 0 0 calc(58px + var(--inset-top));
+  padding-top: var(--inset-top);
   padding-right: 20px;
 }
 
-/*
- * 播放页是 position: fixed 铺满整个视口的，不受 .app 的 padding 影响，
- * 这里单独让出系统栏，免得顶部标题压到状态栏、控制条压到任务栏。
- */
-.player-page {
-  inset: var(--inset-top) var(--inset-right) max(var(--inset-bottom), 32px) var(--inset-left);
+/* 侧栏：顶部让开状态栏，底部让开任务栏 / 手势条 */
+.sidebar {
+  padding-top: calc(12px + var(--inset-top));
+  padding-bottom: calc(12px + var(--inset-bottom));
+  padding-left: calc(9px + var(--inset-left));
 }
 
-/* Artplayer 自身全屏（视频满屏）时同理，别盖住系统栏 */
+/* 内容区：底部留出任务栏的位置，最后一行不会被压住；背景仍铺到屏幕底 */
+.app-content {
+  padding-bottom: calc(10px + var(--inset-bottom));
+}
+
+/*
+ * 播放页是 position: fixed 铺满整个视口的。
+ * 平时让出系统栏；进播放页时原生会把系统栏收起（insets 归零），页面随之全屏。
+ */
+.player-page {
+  inset: var(--inset-top) var(--inset-right) var(--inset-bottom) var(--inset-left);
+}
+
+/* Artplayer 自身全屏（视频满屏）时同理 */
 .art-video-player.art-fullscreen,
 .art-video-player.art-fullscreen-web {
   top: var(--inset-top) !important;
   right: var(--inset-right) !important;
   left: var(--inset-left) !important;
-  bottom: max(var(--inset-bottom), 32px) !important;
+  bottom: var(--inset-bottom) !important;
   width: auto !important;
   height: auto !important;
+}
+
+/* 播放页顶栏：沉浸全屏时 insets 归零，但竖屏摄像头挖孔还在顶部中间，
+   至少留 20px，返回/更多这些按钮不会被挖孔压住 */
+.player-top {
+  height: calc(52px + max(var(--inset-top), 20px));
+  padding-top: max(var(--inset-top), 20px);
+  padding-right: 150px;
+  padding-left: 10px;
 }
 
 /* 桌面版的窗口按钮、检查更新、键盘提示，平板上一律不需要 */
@@ -98,11 +121,14 @@ textarea {
 /* ------------------------------------------------------------ 竖屏 */
 
 @media (orientation: portrait) {
-  /* 侧栏收成图标条，把宽度让给海报墙 */
+  /* 侧栏收成图标条，把宽度让给海报墙（留白仍按 insets 让开系统栏） */
   .sidebar {
     width: 72px;
     flex: 0 0 72px;
-    padding: 10px 8px;
+    padding-top: calc(10px + var(--inset-top));
+    padding-bottom: calc(10px + var(--inset-bottom));
+    padding-left: 8px;
+    padding-right: 8px;
   }
 
   .sidebar-brand {
@@ -127,7 +153,10 @@ textarea {
   }
 
   .topbar {
-    padding: 0 16px;
+    padding-top: var(--inset-top);
+    padding-left: 16px;
+    padding-right: 16px;
+    padding-bottom: 0;
   }
 
   .search-box {

@@ -1,8 +1,11 @@
 package cn.sunmanxu.moviesmx.tablet;
 
 import android.content.res.Configuration;
+import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.view.WindowManager;
 import android.webkit.WebView;
 
 import androidx.core.graphics.Insets;
@@ -14,67 +17,162 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 /**
- * 系统栏处理约定（所有安卓项目都按这套来）：
+ * 系统栏处理约定（所有安卓项目统一按这套来，参照 MusicSMX 安卓版）：
  *
- * 不去全屏沉浸，系统状态栏 / 任务栏保持常驻可见，界面主动让出它们占的位置 ——
- * 这样任务栏永远压在空白区里，不会盖住内容。
- *
- * Android 15+ 强制 edge-to-edge，WebView 会铺到最边上，所以要做两件事：
- * 1) 显式把系统栏显示出来（有些 launch 主题会把它们设成隐藏）；
- * 2) 把系统栏实际占的高度写成 CSS 变量（--inset-*），渲染层据此留白。
+ * 1) 真 edge-to-edge：WebView 一直铺到屏幕最边上，状态栏 / 任务栏本身画成**完全透明**，
+ *    并且关掉系统的对比度遮罩（setNavigationBarContrastEnforced(false)）——
+ *    那条"白条 / 灰条"就是这层系统遮罩垫出来的，不关掉永远有一条色带。
+ *    于是系统栏那一条露出来的是软件自己的背景，视觉上连续。
+ * 2) 让位交给网页：DecorView 的 padding 必须清零（原生加 padding 就是色条的来源），
+ *    只把真实 insets 换算成 CSS 像素推给渲染层（--inset-*），
+ *    由 CSS 在「顶栏 / 侧栏 / 内容区」内部留白，背景照样铺满。
+ * 3) 播放页：进入时 hide(systemBars()) 全屏沉浸，退出时 show() 恢复，
+ *    上滑可临时唤出，随后自动隐藏。
  */
 public class MainActivity extends BridgeActivity {
 
+    private int lastT = 0;
+    private int lastR = 0;
+    private int lastB = 0;
+    private int lastL = 0;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // 自定义插件要在 super.onCreate 之前注册
+        registerPlugin(ShellPlugin.class);
         super.onCreate(savedInstanceState);
 
         final WebView web = getBridge().getWebView();
+
+        // 看片时别自动息屏
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        applyEdgeToEdge(web);
+        applyInsetsBridge(web);
+
+        // 页面这时可能还没加载完，补推几次，最后几次落在页面就绪之后
         final View decor = getWindow().getDecorView();
-
-        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        WindowInsetsControllerCompat ctrl = WindowCompat.getInsetsController(getWindow(), decor);
-        // 状态栏和导航栏/任务栏都常驻，不做沉浸式隐藏
-        ctrl.show(WindowInsetsCompat.Type.systemBars());
-        ctrl.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_DEFAULT);
-
-        // 看片时别自动息屏（@capacitor/keep-awake 在 8.x 已经没有可用版本，直接走原生 flag）
-        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-
-        // 页面这时可能还没加载完，多推几次，最后几次落在页面就绪之后
-        for (int i = 0; i < 6; i++) {
-            decor.postDelayed(() -> pushInsets(web, decor), 300L * (i + 1));
+        for (int i = 0; i < 5; i++) {
+            decor.postDelayed(this::repushInsets, 400L * (i + 1));
         }
+    }
+
+    /** 让内容铺满整屏（含状态栏 / 导航栏区域），系统栏本身画成透明 */
+    private void applyEdgeToEdge(final WebView web) {
+        try {
+            WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+            getWindow().setStatusBarColor(Color.TRANSPARENT);
+            getWindow().setNavigationBarColor(Color.TRANSPARENT);
+            if (Build.VERSION.SDK_INT >= 29) {
+                // 手势条 / 三键那一块别垫系统默认的半透明遮罩，否则底部又是一条灰带
+                getWindow().setNavigationBarDividerColor(Color.TRANSPARENT);
+                getWindow().setNavigationBarContrastEnforced(false);
+                getWindow().setStatusBarContrastEnforced(false);
+            }
+            getWindow().getDecorView().setBackgroundColor(Color.TRANSPARENT);
+            // WebView 自己默认白底，透明掉才能看到网页自己的背景
+            if (web != null) web.setBackgroundColor(0x00000000);
+        } catch (Throwable t) {
+            android.util.Log.w("MovieSMX", "applyEdgeToEdge failed", t);
+        }
+    }
+
+    /** 监听 insets：清掉原生 padding，只把数值推给网页 */
+    private void applyInsetsBridge(final WebView web) {
+        try {
+            final View decor = getWindow().getDecorView();
+            decor.setFitsSystemWindows(false);
+            ViewCompat.setOnApplyWindowInsetsListener(decor, (v, insets) -> {
+                Insets bars = insets.getInsets(
+                        WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+                Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+                lastT = bars.top;
+                lastR = bars.right;
+                lastL = bars.left;
+                // 输入法弹出时也算进底部，输入框不会被挡
+                lastB = Math.max(bars.bottom, ime.bottom);
+                // 关键：原生这层 padding 就是"深灰横条"的来源，必须清零
+                v.setPadding(0, 0, 0, 0);
+                pushInsetsToWeb(web, lastT, lastR, lastB, lastL);
+                return insets;
+            });
+            ViewCompat.requestApplyInsets(decor);
+            decor.requestLayout();
+            pushInsetsToWeb(web, lastT, lastR, lastB, lastL);
+        } catch (Throwable t) {
+            android.util.Log.w("MovieSMX", "applyInsetsBridge failed", t);
+        }
+    }
+
+    private void repushInsets() {
+        final WebView web = getBridge().getWebView();
+        final View decor = getWindow().getDecorView();
+        WindowInsetsCompat wi = ViewCompat.getRootWindowInsets(decor);
+        if (wi != null) {
+            Insets bars = wi.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            Insets ime = wi.getInsets(WindowInsetsCompat.Type.ime());
+            lastT = bars.top;
+            lastR = bars.right;
+            lastL = bars.left;
+            lastB = Math.max(bars.bottom, ime.bottom);
+        }
+        pushInsetsToWeb(web, lastT, lastR, lastB, lastL);
+    }
+
+    /** 把 insets 换算成 CSS 像素写进根元素（用 density，跟 WebView 的 CSS px 一致） */
+    private void pushInsetsToWeb(final WebView web,
+                                 final int top, final int right, final int bottom, final int left) {
+        if (web == null) return;
+        try {
+            final float dens = getResources().getDisplayMetrics().density;
+            final float t = top / dens;
+            final float r = right / dens;
+            final float b = bottom / dens;
+            final float l = left / dens;
+            final String js =
+                    "document.documentElement.style.setProperty('--inset-top', '" + t + "px');"
+                    + "document.documentElement.style.setProperty('--inset-right', '" + r + "px');"
+                    + "document.documentElement.style.setProperty('--inset-bottom', '" + b + "px');"
+                    + "document.documentElement.style.setProperty('--inset-left', '" + l + "px');";
+            web.post(() -> web.evaluateJavascript(js, null));
+        } catch (Throwable ignore) {}
+    }
+
+    /**
+     * 播放页沉浸：收起 / 恢复系统栏（状态栏 + 手势条 / 任务栏）。
+     * 收起后 insets 归零，网页整块铺满；上滑一次临时浮出，随后自动隐藏。
+     */
+    public void setImmersive(final boolean on) {
+        runOnUiThread(() -> {
+            try {
+                WindowInsetsControllerCompat c =
+                        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+                if (on) {
+                    c.setSystemBarsBehavior(
+                            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    c.hide(WindowInsetsCompat.Type.systemBars());
+                } else {
+                    c.show(WindowInsetsCompat.Type.systemBars());
+                    // 恢复常驻时的图标明暗：深色底 → 浅色图标
+                    c.setAppearanceLightStatusBars(false);
+                    c.setAppearanceLightNavigationBars(false);
+                }
+            } catch (Throwable t) {
+                android.util.Log.w("MovieSMX", "setImmersive failed", t);
+            }
+            // 系统栏显隐会改 insets，主线程稍后补推一次
+            getWindow().getDecorView().postDelayed(this::repushInsets, 60);
+            getWindow().getDecorView().postDelayed(this::repushInsets, 420);
+        });
     }
 
     /** 横竖屏切换 Activity 不重建（configChanges 接管了），insets 会变，重新推一遍 */
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        final WebView web = getBridge().getWebView();
         final View decor = getWindow().getDecorView();
-        decor.postDelayed(() -> pushInsets(web, decor), 200);
-        decor.postDelayed(() -> pushInsets(web, decor), 900);
-    }
-
-    /** 把系统栏尺寸换成 CSS 像素写进根元素，单位换算交给 WebView 自己的 devicePixelRatio */
-    private void pushInsets(final WebView web, final View decor) {
-        WindowInsetsCompat wi = ViewCompat.getRootWindowInsets(decor);
-        if (wi == null || web == null) return;
-
-        Insets bars = wi.getInsets(
-                WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
-        );
-        Insets ime = wi.getInsets(WindowInsetsCompat.Type.ime());
-        // 输入法弹出时也把它算进底部，输入框不会被挡
-        int bottom = Math.max(bars.bottom, ime.bottom);
-
-        final String js =
-                "document.documentElement.style.setProperty('--inset-top', (" + bars.top + " / (window.devicePixelRatio || 1)) + 'px');"
-                        + "document.documentElement.style.setProperty('--inset-bottom', (" + bottom + " / (window.devicePixelRatio || 1)) + 'px');"
-                        + "document.documentElement.style.setProperty('--inset-left', (" + bars.left + " / (window.devicePixelRatio || 1)) + 'px');"
-                        + "document.documentElement.style.setProperty('--inset-right', (" + bars.right + " / (window.devicePixelRatio || 1)) + 'px');";
-
-        web.post(() -> web.evaluateJavascript(js, null));
+        decor.postDelayed(this::repushInsets, 200);
+        decor.postDelayed(this::repushInsets, 900);
     }
 }

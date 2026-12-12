@@ -248,6 +248,16 @@ export function Player(): JSX.Element {
 
   /** 起播看门狗：12 秒没画面就换源 */
   const watchdogRef = useRef(0)
+
+  /**
+   * 播放页 = 沉浸全屏：进来收起系统栏（状态栏 + 任务栏 / 手势条），
+   * 退出恢复。桌面版没有这个桥，可选调用即可。
+   */
+  useEffect(() => {
+    const fn = (window as unknown as { __setImmersive?: (on: boolean) => void }).__setImmersive
+    fn?.(true)
+    return () => fn?.(false)
+  }, [])
   const stageRef = useRef<HTMLDivElement>(null)
   const artRef = useRef<Artplayer | null>(null)
   const lastSaveRef = useRef(0)
