@@ -40,6 +40,21 @@ adb shell pm clear cn.sunmanxu.moviesmx.tablet   # 界面没更新时清一次 W
 
 包名 `cn.sunmanxu.moviesmx.tablet`，应用名「MovieSMX 平板版」。
 
+## 系统栏与横竖屏
+
+Android 15+ 对 targetSdk 35+ 强制 edge-to-edge，WebView 会铺到屏幕最边上，
+平板底部的系统任务栏 / 手势条会压在界面上。这里做了两层处理：
+
+1. `MainActivity` 隐藏系统栏（`BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`，需要时边缘上滑还能唤出），
+   并把系统栏实际占的高度写成 CSS 变量 `--inset-top / -bottom / -left / -right`；
+2. `styles/tablet.css` 里 `.app` 用这几个变量留白，底部再兜一层 18px 固定余量
+   （手势导航下系统给的 bottom inset 常常是 0，手势条是浮层）。
+
+横竖屏都跟随系统（`android:screenOrientation="fullUser"`）。竖屏时侧栏收成 72px 图标条，
+海报墙自动减列，分类/排序/片源这些横排行允许换行。
+
+用户以后的新安卓项目可以直接照这套做：**Android 端 App 必须给系统任务栏留安全区**。
+
 ## 片源可达性
 
 采集站背后的播放 CDN 会按出口 IP / 区域限制，同一个站不同片子可能挂在不同域名上。

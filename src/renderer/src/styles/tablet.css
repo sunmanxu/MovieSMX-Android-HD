@@ -1,4 +1,4 @@
-/* 平板端专属覆盖：桌面版 app.css 原样保留，这里只处理触摸与安卓 WebView 的差异 */
+/* 平板端专属覆盖：桌面版 app.css 原样保留，这里只处理触摸、安全区与竖屏 */
 
 html,
 body {
@@ -22,6 +22,39 @@ textarea {
   user-select: text;
 }
 
+/*
+ * 系统栏安全区。
+ *
+ * Android 15+ 对 targetSdk 35+ 强制 edge-to-edge，WebView 会铺到屏幕最边上，
+ * 平板底部的系统任务栏 / 手势条会压在界面上。MainActivity 把系统栏的真实高度
+ * 写进下面四个变量（已换算成 CSS 像素），这里留出对应空白。
+ * 横竖屏切换时变量会被重新写入，所以不用写死方向。
+ */
+:root {
+  --inset-top: 0px;
+  --inset-bottom: 0px;
+  --inset-left: 0px;
+  --inset-right: 0px;
+}
+
+.app {
+  box-sizing: border-box;
+  height: 100dvh;
+  /*
+   * 底部再兜一层固定余量：手势导航下系统给的 bottom inset 常是 0（手势条是浮层），
+   * 平板任务栏被唤出时也会盖住最底下一条，所以至少留 18px，跟系统值取大。
+   */
+  padding-top: var(--inset-top);
+  padding-right: var(--inset-right);
+  padding-left: var(--inset-left);
+  padding-bottom: max(var(--inset-bottom), 18px);
+}
+
+/* 桌面版给窗口按钮留的右侧空位，平板没有窗口按钮，收掉 */
+.topbar {
+  padding-right: 20px;
+}
+
 /* 桌面版的窗口按钮、检查更新、键盘提示，平板上一律不需要 */
 .win-bar,
 .win-btn,
@@ -39,5 +72,80 @@ textarea {
   .poster:active {
     transform: scale(0.97);
     transition: transform 0.08s ease;
+  }
+}
+
+/* ------------------------------------------------------------ 竖屏 */
+
+@media (orientation: portrait) {
+  /* 侧栏收成图标条，把宽度让给海报墙 */
+  .sidebar {
+    width: 72px;
+    flex: 0 0 72px;
+    padding: 10px 8px;
+  }
+
+  .sidebar-brand {
+    justify-content: center;
+    padding: 0 0 14px;
+  }
+
+  .brand-text {
+    display: none;
+  }
+
+  .nav-item {
+    justify-content: center;
+    gap: 0;
+    padding: 0;
+  }
+
+  /* 图标条只留图标，文字和计数都收起来 */
+  .nav-item span,
+  .sidebar-foot {
+    display: none;
+  }
+
+  .topbar {
+    padding: 0 16px;
+  }
+
+  .search-box {
+    width: min(420px, 54vw);
+  }
+
+  /* 竖屏一列能放的卡片少一点，卡片本身大一点更好点 */
+  .home-grid {
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  }
+
+  .poster-grid,
+  .continue-grid {
+    grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  }
+
+  /* 详情页：海报和文字之间挤一点，别让文字区太窄 */
+  .detail-hero {
+    gap: 20px;
+  }
+
+  .detail-actions {
+    flex-wrap: wrap;
+  }
+
+  /* 分类 tab、排序、「其它片源」这些横向排列的，允许换行，别撑破 */
+  .cat-bar,
+  .chip-row,
+  .cat-tools,
+  .source-row {
+    flex-wrap: wrap;
+  }
+
+  /* 竖屏下这些行的高度别写死，换行后还能撑开 */
+  .cat-bar {
+    height: auto;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    row-gap: 8px;
   }
 }

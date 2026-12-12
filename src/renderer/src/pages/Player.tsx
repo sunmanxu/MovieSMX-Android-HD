@@ -50,10 +50,11 @@ function hlsLoader(referer?: string, onFatal?: (reason: string) => void) {
     }
     const hls = new Hls({
       maxBufferLength: 30,
-      manifestLoadingTimeOut: 15000,
-      manifestLoadingMaxRetry: 3,
-      levelLoadingMaxRetry: 4,
-      fragLoadingMaxRetry: 4,
+      // 进来之前已经实测过分片，能播就快；播不动就少重试、赶紧换源，别让用户干等
+      manifestLoadingTimeOut: 12000,
+      manifestLoadingMaxRetry: 1,
+      levelLoadingMaxRetry: 1,
+      fragLoadingMaxRetry: 2,
       abrEwmaDefaultEstimate: 4_000_000,
       // 安卓端走原生 HTTP，绕开 WebView 的 CORS / 防盗链（Referer 由加载器自己带）
       loader: makeNativeLoader(referer),

@@ -61,7 +61,7 @@ export async function pickPlayable(
   cands: Vod[],
   lineIndex = 0,
   epIndex = 0,
-  concurrency = 4
+  concurrency = 5
 ): Promise<Picked | null> {
   const queue = [...cands]
   let hit: Picked | null = null
