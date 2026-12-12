@@ -107,31 +107,39 @@ textarea {
   display: none !important;
 }
 
-/* 版本状态胶囊（版本号左边）：有更新 = 橙，已最新 = 绿，其余保持桌面版的灰淡 */
+/* 版本状态（版本号左边）：只留文字，无边框无底色，半透明压淡，不抢眼 */
 .upd-btn {
-  height: 28px;
-  padding: 0 10px;
-  font-size: 12px;
-  opacity: 1;
+  height: 26px;
+  padding: 0 4px;
+  font-size: 11.5px;
+  border: 0 !important;
+  background: none !important;
+  opacity: 0.5;
+  transition: opacity 160ms var(--ease);
 }
 
 .upd-btn.is-new {
   color: #f5a524;
-  background: rgba(245, 165, 36, 0.14);
-  border-color: rgba(245, 165, 36, 0.4);
+  opacity: 0.62;
 }
 
 .upd-btn.is-new:hover,
 .upd-btn.is-new:active {
   color: #ffc44d;
-  background: rgba(245, 165, 36, 0.24);
-  border-color: rgba(245, 165, 36, 0.55);
+  background: none !important;
+  border: 0 !important;
+  opacity: 1;
 }
 
 .upd-btn.is-latest {
   color: #4ade80;
-  background: rgba(74, 222, 128, 0.12);
-  border-color: rgba(74, 222, 128, 0.32);
+  opacity: 0.5;
+}
+
+.upd-btn.is-latest:hover,
+.upd-btn.is-latest:active {
+  color: #86efac;
+  opacity: 1;
 }
 
 /* 点击态：桌面版靠 hover，平板没有 hover，给按下的反馈 */
