@@ -98,8 +98,43 @@ textarea {
   padding-left: 10px;
 }
 
-/* 桌面版的窗口按钮、键盘提示，平板上一律不需要 */
-.win-bar,
+/*
+ * 播放页收起时的动效（平板专属）。
+ *
+ * Artplayer 原生是「控制条自己下移 --art-bottom-offset + 整层淡出」，两段各走各的计时，
+ * 收的瞬间会看到控件先位移、再淡掉，看着像抽了一下。这里统一成一条：
+ * 顶部标题栏向上滑出画面，底部控制条向下滑出画面，位移和淡出同一个时长同一条曲线，
+ * 全程只有 translateY，不带任何 scale —— 不会出现「放大一下」。
+ */
+.art-video-player .art-bottom .art-controls,
+.art-video-player .art-bottom .art-progress {
+  transform: translateY(0) !important;
+  transition: transform 240ms var(--ease) !important;
+  will-change: transform;
+}
+
+body.mx-idle .art-video-player .art-bottom .art-controls,
+body.mx-idle .art-video-player .art-bottom .art-progress {
+  transform: translateY(64px) !important;
+}
+
+.art-video-player .art-bottom {
+  transition: opacity 240ms var(--ease) !important;
+}
+
+.player-top {
+  transform: translateY(0);
+  transition: opacity 220ms var(--ease), transform 240ms var(--ease);
+  will-change: transform, opacity;
+}
+
+body.mx-idle .player-top {
+  opacity: 0;
+  transform: translateY(-100%);
+  pointer-events: none;
+}
+
+/* 桌面版的窗口按钮、键盘提示，平板上一律不需要 */.win-bar,
 .win-btn,
 .ver-ok,
 .ver-new,
@@ -149,6 +184,11 @@ textarea {
   .poster:active {
     transform: scale(0.97);
     transition: transform 0.08s ease;
+  }
+
+  /* 弹幕设置键按下时齿轮转 90°，松手转回来（桌面版是 hover 触发） */
+  .art-video-player .art-control:active .mx-dm-ic.gear .mx-dm-flag {
+    transform: rotate(90deg);
   }
 }
 
