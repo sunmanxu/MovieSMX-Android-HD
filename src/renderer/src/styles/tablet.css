@@ -98,14 +98,40 @@ textarea {
   padding-left: 10px;
 }
 
-/* 桌面版的窗口按钮、检查更新、键盘提示，平板上一律不需要 */
+/* 桌面版的窗口按钮、键盘提示，平板上一律不需要 */
 .win-bar,
 .win-btn,
-.upd-btn,
 .ver-ok,
 .ver-new,
 .search-kbd {
   display: none !important;
+}
+
+/* 版本状态胶囊（版本号左边）：有更新 = 橙，已最新 = 绿，其余保持桌面版的灰淡 */
+.upd-btn {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  opacity: 1;
+}
+
+.upd-btn.is-new {
+  color: #f5a524;
+  background: rgba(245, 165, 36, 0.14);
+  border-color: rgba(245, 165, 36, 0.4);
+}
+
+.upd-btn.is-new:hover,
+.upd-btn.is-new:active {
+  color: #ffc44d;
+  background: rgba(245, 165, 36, 0.24);
+  border-color: rgba(245, 165, 36, 0.55);
+}
+
+.upd-btn.is-latest {
+  color: #4ade80;
+  background: rgba(74, 222, 128, 0.12);
+  border-color: rgba(74, 222, 128, 0.32);
 }
 
 /* 点击态：桌面版靠 hover，平板没有 hover，给按下的反馈 */

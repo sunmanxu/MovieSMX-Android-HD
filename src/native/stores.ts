@@ -1,5 +1,6 @@
 import type { AppSettings, FavoriteItem, HistoryItem, Subscription } from '@shared/types'
 import { JsonFile, dataDirPath } from './store'
+import { APP_VERSION } from './version'
 
 /** 片库结构，与桌面版 library.json 完全一致，方便以后互通 */
 export interface Library {
@@ -44,7 +45,7 @@ export function setSettings(patch: Partial<AppSettings>): AppSettings {
 }
 
 export async function appInfo(): Promise<{ version: string; userData: string; platform: string }> {
-  return { version: '0.1.0', userData: await dataDirPath(), platform: 'android' }
+  return { version: APP_VERSION, userData: await dataDirPath(), platform: 'android' }
 }
 
 export function newId(prefix: string): string {

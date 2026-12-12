@@ -4,6 +4,8 @@ import { appInfo, getSettings, setSettings } from './stores'
 import { resolvePlayUrl } from './resolve'
 import { checkMedia } from './mediaCheck'
 import { pickPlayable } from './pickSource'
+import { checkUpdate } from './update'
+import { APP_VERSION } from './version'
 
 /** 搜索分片：桌面版靠主进程 send，这里用本地订阅表分发 */
 const searchListeners = new Set<(streamId: string, bundles: VodBundle[]) => void>()
@@ -90,9 +92,10 @@ function buildApi(): Window['api'] {
     live: async (refresh?: boolean) => svc.live(Boolean(refresh)),
 
     update: {
-      check: async () => ({ ok: false, current: '0.1.0', error: '安卓版不带应用内更新' }),
-      download: async () => ({ ok: false, error: '安卓版不带应用内更新' }),
-      install: async () => ({ ok: false, error: '安卓版不带应用内更新' }),
+      // 查 GitHub 最新 Release / tag，跟本地版本比（应用内不下载安装，平板装 APK 交给系统）
+      check: async () => checkUpdate(APP_VERSION),
+      download: async () => ({ ok: false, error: '平板端请到 GitHub Release 下载 APK' }),
+      install: async () => ({ ok: false, error: '平板端请到 GitHub Release 下载 APK' }),
       onProgress: unsub
     },
 
