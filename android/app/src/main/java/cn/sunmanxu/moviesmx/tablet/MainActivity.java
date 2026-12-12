@@ -14,17 +14,14 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 /**
- * targetSdk 36 在 Android 15+ 上强制 edge-to-edge：WebView 会铺满整块屏幕，
- * 顶部状态栏、底部导航条 / 平板任务栏都会压在界面上。
+ * 系统栏处理约定（所有安卓项目都按这套来）：
  *
- * 这里做两件事：
- * 1) 隐藏系统栏（BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE：需要时从边缘上滑还能唤出），
- *    平板任务栏就不会浮在界面上挡操作；
- * 2) 把系统栏实际占的高度写成 CSS 变量（--inset-*），渲染层再留一道安全余量，
- *    系统栏被唤出时也不会压住内容。
+ * 不去全屏沉浸，系统状态栏 / 任务栏保持常驻可见，界面主动让出它们占的位置 ——
+ * 这样任务栏永远压在空白区里，不会盖住内容。
  *
- * 注意：手势导航模式下 systemBars 的底部 inset 常常是 0（手势条是浮层），
- * 所以样式里对底部另留了固定余量，不单纯依赖这两个变量。
+ * Android 15+ 强制 edge-to-edge，WebView 会铺到最边上，所以要做两件事：
+ * 1) 显式把系统栏显示出来（有些 launch 主题会把它们设成隐藏）；
+ * 2) 把系统栏实际占的高度写成 CSS 变量（--inset-*），渲染层据此留白。
  */
 public class MainActivity extends BridgeActivity {
 
@@ -37,8 +34,9 @@ public class MainActivity extends BridgeActivity {
 
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         WindowInsetsControllerCompat ctrl = WindowCompat.getInsetsController(getWindow(), decor);
-        ctrl.hide(WindowInsetsCompat.Type.systemBars());
-        ctrl.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        // 状态栏和导航栏/任务栏都常驻，不做沉浸式隐藏
+        ctrl.show(WindowInsetsCompat.Type.systemBars());
+        ctrl.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_DEFAULT);
 
         // 看片时别自动息屏（@capacitor/keep-awake 在 8.x 已经没有可用版本，直接走原生 flag）
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -68,6 +66,7 @@ public class MainActivity extends BridgeActivity {
                 WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
         );
         Insets ime = wi.getInsets(WindowInsetsCompat.Type.ime());
+        // 输入法弹出时也把它算进底部，输入框不会被挡
         int bottom = Math.max(bars.bottom, ime.bottom);
 
         final String js =

@@ -41,18 +41,38 @@ textarea {
   box-sizing: border-box;
   height: 100dvh;
   /*
-   * 底部再兜一层固定余量：手势导航下系统给的 bottom inset 常是 0（手势条是浮层），
-   * 平板任务栏被唤出时也会盖住最底下一条，所以至少留 18px，跟系统值取大。
+   * 系统任务栏常驻、界面主动让位（所有安卓项目的统一做法）：
+   * 顶部按状态栏真实高度留白；底部固定留出一条 32px 的空白带给任务栏 / 手势条，
+   * 系统若另外报了 inset（三键导航、悬浮任务栏）就取更大的那个。
    */
   padding-top: var(--inset-top);
   padding-right: var(--inset-right);
   padding-left: var(--inset-left);
-  padding-bottom: max(var(--inset-bottom), 18px);
+  padding-bottom: max(var(--inset-bottom), 32px);
 }
 
 /* 桌面版给窗口按钮留的右侧空位，平板没有窗口按钮，收掉 */
 .topbar {
   padding-right: 20px;
+}
+
+/*
+ * 播放页是 position: fixed 铺满整个视口的，不受 .app 的 padding 影响，
+ * 这里单独让出系统栏，免得顶部标题压到状态栏、控制条压到任务栏。
+ */
+.player-page {
+  inset: var(--inset-top) var(--inset-right) max(var(--inset-bottom), 32px) var(--inset-left);
+}
+
+/* Artplayer 自身全屏（视频满屏）时同理，别盖住系统栏 */
+.art-video-player.art-fullscreen,
+.art-video-player.art-fullscreen-web {
+  top: var(--inset-top) !important;
+  right: var(--inset-right) !important;
+  left: var(--inset-left) !important;
+  bottom: max(var(--inset-bottom), 32px) !important;
+  width: auto !important;
+  height: auto !important;
 }
 
 /* 桌面版的窗口按钮、检查更新、键盘提示，平板上一律不需要 */

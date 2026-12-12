@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core'
-import { StatusBar } from '@capacitor/status-bar'
+import { StatusBar, Style } from '@capacitor/status-bar'
 import { App as CapApp } from '@capacitor/app'
 import { bootStores } from './stores'
 import { seedPreset } from './service'
@@ -8,11 +8,10 @@ import { buildApi } from './api'
 let booted = false
 
 async function setupNative(): Promise<void> {
-  // 状态栏隐藏，界面自己铺满；系统任务栏/手势条留出的安全区由 MainActivity 注入的
-  // --inset-* 变量负责（见 styles/tablet.css），横竖屏都跟随系统
+  // 状态栏常驻（黑底浅色字），界面靠 MainActivity 注入的 --inset-* 让位，不遮挡
   try {
     await StatusBar.setOverlaysWebView({ overlay: true })
-    await StatusBar.hide()
+    await StatusBar.setStyle({ style: Style.Dark })
   } catch (err) {
     console.warn('[native] 状态栏设置失败', err)
   }
