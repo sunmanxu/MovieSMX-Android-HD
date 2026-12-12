@@ -14,10 +14,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   homeLimit: 18,
   autoNext: true,
   danmaku: true,
-  danmakuOpacity: 0.85,
-  danmakuArea: 0.5,
-  danmakuFontSize: 25,
-  danmakuLineGap: 1.6,
+  /* 弹幕默认值按实际看起来舒服的一套来：大字不满屏、压到上半场、半透 */
+  danmakuOpacity: 0.5,
+  danmakuArea: 0.25,
+  danmakuFontSize: 20,
+  danmakuLineGap: 2,
   danmakuSpeed: 150,
   danmakuNoOverlap: true
 }
