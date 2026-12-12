@@ -762,7 +762,12 @@ export function Player(): JSX.Element {
         autoplay: true,
         volume: Number(localStorage.getItem('smx.volume') ?? 0.8) || 0.8,
         pip: false,
-        fullscreen: true,
+        /*
+         * 平板关掉全屏：Artplayer 双击画面就是切全屏（它自己的 dblclick 处理），
+         * 在 WebView 里一进全屏画面就会跳一下，看着像「按钮缩放」。
+         * 播放页本来就铺满整屏，全屏按钮也没意义，这里一并关掉。
+         */
+        fullscreen: false,
         fullscreenWeb: false,
         setting: true,
         hotkey: true,
@@ -816,12 +821,8 @@ export function Player(): JSX.Element {
       mountCtl('mxDmSet', 11, 'right', dmCtlHtml('gear', false), '弹幕设置', () => {
         setDmPanel((v) => !v)
       })
-      mountCtl('mxMini', 40, 'right', ctlHtml('windowMini', '小窗'), '小窗模式：缩小并置顶', () => {
-        // 直接在元素上刷高亮，别绕一圈等 effect
-        const next = !miniState.current
-        paintMini(next)
-        void window.api.win.mini().then((on) => paintMini(on))
-      })
+      // 平板上去掉「小窗」和「全屏」：小窗是 Electron 的窗口缩小，安卓没有对应动作；
+      // 全屏的 WebView requestFullscreen 也不生效，播放页本来就铺满整屏。
 
       // 两个弹幕按钮都吃右键：开关右键直接跳设置面板
       const bindCtx = (name: string, fn: () => void): void => {

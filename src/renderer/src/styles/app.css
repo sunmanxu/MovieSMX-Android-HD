@@ -1313,14 +1313,49 @@ a.section-more:hover {
 
 /* Artplayer 皮肤：底部一层淡渐变，进度条细圆角，图标别太小 */
 .art-video-player .art-bottom {
-  padding: 0 16px 8px;
+  /* 平板很宽，左右留够，按钮不要贴着屏幕边；Artplayer 自己是 padding: 0，得压过去 */
+  padding: 0 30px 10px !important;
   background: linear-gradient(0deg, rgba(0, 0, 0, 0.75) 0%, rgba(0, 0, 0, 0.35) 55%, transparent 100%);
 }
 
+/* 左右两组默认带 -10px 负 margin（为了让 hover 底色贴边），会把按钮顶出屏幕，归零 */
+.art-video-player .art-controls-left {
+  margin-left: 0 !important;
+}
+
+.art-video-player .art-controls-right {
+  margin-right: 0 !important;
+}
+
+/*
+ * 进度条：整条 4px 高、端点半圆（半径 2px），播放位置那颗圆点不再被裁。
+ * 原来 .art-progress 是 height: 4px + overflow: hidden，16px 的圆点被切成一条。
+ */
+.art-video-player.art-mobile {
+  --art-progress-height: 4px;
+  --art-indicator-size: 14px;
+}
+
 .art-video-player .art-progress {
-  height: 4px;
-  border-radius: 4px;
-  overflow: hidden;
+  height: auto;
+  border-radius: 0;
+  overflow: visible;
+}
+
+.art-video-player .art-progress .art-control-progress {
+  height: 4px !important;
+}
+
+/* Artplayer 给 inner 写的是 height: 50%，轨道就只剩 2px；这里铺满轨道、端点做半圆 */
+.art-video-player .art-progress .art-control-progress .art-control-progress-inner {
+  height: 100% !important;
+  border-radius: 2px;
+}
+
+.art-video-player .art-progress .art-progress-played,
+.art-video-player .art-progress .art-progress-loaded {
+  height: 100%;
+  border-radius: 2px;
 }
 
 .art-video-player .art-progress .art-progress-played {
@@ -1329,6 +1364,11 @@ a.section-more:hover {
 
 .art-video-player .art-controls {
   height: 44px;
+}
+
+/* 按钮之间留一口气，别挤成一排方块 */
+.art-video-player .art-controls .art-control {
+  padding: 0 3px;
 }
 
 .art-video-player .art-control {

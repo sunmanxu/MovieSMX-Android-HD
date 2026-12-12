@@ -134,6 +134,16 @@ body.mx-idle .player-top {
   pointer-events: none;
 }
 
+/*
+ * 点画面时 Artplayer 会在正中弹一个播放/暂停大图标，原本是从 2 倍缩回 1 倍，
+ * 看着就是「画面里东西在缩放」，平板这边只留淡入淡出。
+ */
+.art-video-player .art-mask .art-state,
+.art-video-player.art-mask-show .art-state {
+  transform: none;
+  transition: opacity var(--art-transition-duration) ease;
+}
+
 /* 桌面版的窗口按钮、键盘提示，平板上一律不需要 */.win-bar,
 .win-btn,
 .ver-ok,
@@ -184,6 +194,16 @@ body.mx-idle .player-top {
   .poster:active {
     transform: scale(0.97);
     transition: transform 0.08s ease;
+  }
+
+  /*
+   * 播放页里的按钮不吃任何按压缩放：Artplayer 给图标自带一个 scale(.8) 的按下态，
+   * 点一下画面再点一下（双击）时看着就像整排按钮在缩，这里全按住不动。
+   */
+  .player-page button:active,
+  .art-video-player .art-controls .art-control .art-icon:active,
+  .art-video-player .art-controls .art-control:active .mx-ctl {
+    transform: none !important;
   }
 
   /* 弹幕设置键按下时齿轮转 90°，松手转回来（桌面版是 hover 触发） */

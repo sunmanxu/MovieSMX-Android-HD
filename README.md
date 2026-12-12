@@ -113,6 +113,14 @@ adb shell pm clear cn.sunmanxu.moviesmx.tablet   # 界面没更新时清一次 W
 竖屏时左侧导航保留完整文字（首页 / 继续观看 / 电视直播 / 收藏 / 豆瓣 / 设置），
 不退化成图标条；只把搜索框收窄，海报墙走 4 列。
 
+### 平板上删掉的按钮和布局
+
+- **小窗**：Electron 的窗口缩小置顶，安卓没有对应动作，连挂载一起删了。
+- **全屏**：WebView 的 `requestFullscreen` 不生效，播放页本来就铺满整屏；`fullscreen: false` 关掉之后，Artplayer 双击画面也不会再切全屏（它原本双击就是切全屏，一进全屏控制条图标会按 `--art-control-icon-scale: 1.3` 整体变大，看着像「按钮缩放」，这是之前那个现象的根因）。
+- 左右两组按钮默认带 `-10px` 负 margin 让 hover 底色贴边，会把第一个/最后一个按钮顶出屏幕，这里归零，控制条左右各留 30px。
+- 进度条轨道 4px、端点半圆；`.art-progress` 原来的 `overflow: hidden` 会把播放位置的指示点裁成一条，改成 `overflow: visible`。
+- 按压缩放全部去掉（含 Artplayer 图标自带的 `scale(.8)`）：平板点一下按钮整排缩一下，观感很差。
+
 ## 当前进度（v0.1.0）
 
 已完成：首页海报墙、分类、详情页、聚合搜索、多片源列表、播放页、HLS 播放、
