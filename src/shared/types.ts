@@ -218,6 +218,8 @@ export interface DanmakuResult {
   animeTitle?: string
   /** 这条弹幕来自哪个站（bilibili / tencent / dandan…），给控制条那行小字用 */
   source?: string
+  /** 合并了多个站时列出来（弹幕太少会跨站补），只显示一个站时跟 source 一致 */
+  sources?: string[]
   /** 有值说明这条是用户自己手动指定的条目，可以在弹窗里撤销 */
   picked?: string
   error?: string

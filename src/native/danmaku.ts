@@ -12,6 +12,13 @@ const BASE_KEY = 'smx.danmaku.base'
 const PICK_KEY = 'smx.danmaku.pick'
 const TIMEOUT = 25000
 
+/** 单个源一次给出的弹幕少于这个数，就再去别的站补（冷门片、老片常见） */
+const MIN_COUNT = 500
+/** 最多同时问几个候选条目 */
+const MAX_SRC = 8
+/** 补源时的单源超时：别让一个慢站拖住整集 */
+const SRC_TIMEOUT = 8000
+
 function readBase(): string {
   try {
     const v = localStorage.getItem(BASE_KEY)?.trim()
@@ -40,9 +47,9 @@ export function setDanmakuBase(v: string): void {
   }
 }
 
-async function getJson<T>(path: string): Promise<T> {
+async function getJson<T>(path: string, timeout = TIMEOUT): Promise<T> {
   const ctl = new AbortController()
-  const timer = setTimeout(() => ctl.abort(), TIMEOUT)
+  const timer = setTimeout(() => ctl.abort(), timeout)
   try {
     const res = await fetch(`${base}${path}`, {
       signal: ctl.signal,
@@ -66,10 +73,77 @@ function normalTitle(raw: string): string {
     .trim()
 }
 
-/** 「…from bilibili」/ source 字段 → 站点代号 */
-function sourceOf(animeTitle?: string, raw?: string): string | undefined {
-  const hit = raw || /from\s+([A-Za-z0-9]+)\s*$/i.exec(String(animeTitle ?? ''))?.[1]
-  return hit ? hit.toLowerCase() : undefined
+/** 「…from bilibili」/ source 字段 → 站点代号（danmu-api 会把多站写在一起：bilibili&iqiyi） */
+function sourcesOf(animeTitle?: string, raw?: string): string[] {
+  const hit = raw || /from\s+([A-Za-z0-9&+]+)\s*$/i.exec(String(animeTitle ?? ''))?.[1]
+  if (!hit) return []
+  return hit
+    .split(/[&+]/)
+    .map((s) => s.toLowerCase())
+    .filter(Boolean)
+}
+
+const CN_DIGIT: Record<string, number> = {
+  一: 1,
+  二: 2,
+  三: 3,
+  四: 4,
+  五: 5,
+  六: 6,
+  七: 7,
+  八: 8,
+  九: 9
+}
+
+function cnToNum(s: string): number {
+  if (/^\d+$/.test(s)) return Number(s)
+  if (s === '十') return 10
+  if (s.length === 1) return CN_DIGIT[s] ?? NaN
+  const m = /^([一二三四五六七八九])?十([一二三四五六七八九])?$/.exec(s)
+  if (m) return (m[1] ? CN_DIGIT[m[1]] : 1) * 10 + (m[2] ? CN_DIGIT[m[2]] : 0)
+  return NaN
+}
+
+/** 「哥谭 第一季」→ 1 / 「哥谭」→ null */
+function seasonOf(title: string): number | null {
+  const m = /第([一二三四五六七八九十\d]+)季/.exec(title)
+  if (!m) return null
+  const n = cnToNum(m[1] as string)
+  return Number.isFinite(n) ? n : null
+}
+
+/** 去掉季度，只留剧名主干 */
+function stemOf(title: string): string {
+  return normalTitle(title).replace(/第[一二三四五六七八九十\d]+季/g, '')
+}
+
+function lev(a: string, b: string): number {
+  if (a === b) return 0
+  if (!a.length || !b.length) return Math.max(a.length, b.length)
+  let prev: number[] = Array.from({ length: b.length + 1 }, (_, i) => i)
+  for (let i = 1; i <= a.length; i++) {
+    const cur: number[] = [i]
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(
+        prev[j]! + 1,
+        cur[j - 1]! + 1,
+        prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1)
+      )
+    }
+    prev = cur
+  }
+  return prev[b.length]!
+}
+
+/**
+ * 这个候选是不是「同一部片的同一季」。
+ * 跨站补弹幕最怕把第二季、衍生剧的弹幕混进来：季号不同直接否，季号相同再比剧名主干（容一个字的译名差）。
+ */
+function sameShow(name: string, base: string): boolean {
+  const s1 = seasonOf(name)
+  const s2 = seasonOf(base)
+  if (s1 !== null && s2 !== null && s1 !== s2) return false
+  return lev(stemOf(name), stemOf(base)) <= 1
 }
 
 interface AnimeHit {
@@ -114,14 +188,73 @@ function episodeNo(epLabel: string, epIndex: number): number {
   return Number(/(\d+)/.exec(epLabel)?.[1] ?? epIndex + 1) || epIndex + 1
 }
 
-async function loadComments(episodeId: number): Promise<DanmakuItem[]> {
+async function loadComments(episodeId: number, timeout = TIMEOUT): Promise<DanmakuItem[]> {
   const data = await getJson<{ comments?: CommentRaw[] }>(
-    `/api/v2/comment/${episodeId}?withRelated=true&chConvert=1`
+    `/api/v2/comment/${episodeId}?withRelated=true&chConvert=1`,
+    timeout
   )
   return (data.comments ?? [])
     .map(toItem)
     .filter((c): c is DanmakuItem => Boolean(c))
     .sort((a, b) => a.time - b.time)
+}
+
+/** 一条候选：哪个条目的哪一集，来自哪些站（danmu-api 常把两个站合成一个条目） */
+interface Cand {
+  ep: EpisodeHit
+  animeTitle: string
+  srcs: string[]
+}
+
+/**
+ * 多源合并：同一个时间点、同一句话只留一条。
+ * 不同站之间常有大量互相搬运的弹幕，不去重会叠成一片。
+ */
+function mergeComments(lists: DanmakuItem[][]): DanmakuItem[] {
+  const seen = new Set<string>()
+  const out: DanmakuItem[] = []
+  for (const list of lists) {
+    for (const c of list) {
+      const key = `${Math.round(c.time * 2)}|${c.text}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push(c)
+    }
+  }
+  return out.sort((a, b) => a.time - b.time)
+}
+
+/** 单个候选去取弹幕，失败当空，别让一个站挂掉拖垮整集 */
+async function loadSafe(c: Cand, timeout = SRC_TIMEOUT): Promise<{ c: Cand; list: DanmakuItem[] }> {
+  try {
+    return { c, list: await loadComments(c.ep.episodeId, timeout) }
+  } catch {
+    return { c, list: [] }
+  }
+}
+
+/** 谁先满足条件就用谁：热门片只等最快那个源，不用陪着慢站一起等 */
+function firstMatching(
+  tasks: Promise<{ c: Cand; list: DanmakuItem[] }>[],
+  ok: (v: { c: Cand; list: DanmakuItem[] }) => boolean
+): Promise<{ c: Cand; list: DanmakuItem[] } | null> {
+  return new Promise((resolve) => {
+    let left = tasks.length
+    let done = false
+    for (const t of tasks) {
+      void t.then((v) => {
+        if (!done && ok(v)) {
+          done = true
+          resolve(v)
+        }
+      }).finally(() => {
+        if (--left === 0 && !done) {
+          done = true
+          resolve(null)
+        }
+      })
+    }
+  })
 }
 
 /* ------------------------------------------------------------ 手动指定 */
@@ -193,7 +326,7 @@ export async function searchDanmaku(keyword: string): Promise<DanmakuHit[]> {
       animeTitle: a.animeTitle,
       typeDescription: a.typeDescription,
       episodeCount: a.episodeCount,
-      source: sourceOf(a.animeTitle, a.source)
+      source: sourcesOf(a.animeTitle, a.source)[0]
     }))
   } catch {
     return []
@@ -227,13 +360,15 @@ export async function fetchDanmakuFrom(
 
     if (remember?.name) savePick(normalTitle(remember.name), animeId, remember.animeTitle)
     const animeTitle = detail.bangumi?.animeTitle ?? remember?.animeTitle
+    const srcs = sourcesOf(animeTitle)
     const result: DanmakuResult = {
       ok: true,
       count: list.length,
       comments: list,
       episodeTitle: ep.episodeTitle,
       animeTitle,
-      source: sourceOf(animeTitle),
+      source: srcs[0],
+      sources: srcs,
       ...(remember?.name ? { picked: remember.animeTitle } : {})
     }
     cache.set(`${normalTitle(remember?.name ?? '')}|${epNo}`, { at: Date.now(), result })
@@ -281,52 +416,68 @@ export async function fetchDanmaku(
     const eps = await getJson<{ animes?: (AnimeHit & { episodes?: EpisodeHit[] })[] }>(
       `/api/v2/search/episodes?anime=${encodeURIComponent(normalTitle(best.animeTitle))}&episode=${epNo}`
     )
-    const candidates = (eps.animes ?? []).flatMap((a) => a.episodes ?? [])
-    if (!candidates.length) {
+    /*
+     * 同名条目常常好几个（电影版/续集/不同字幕组/不同站点），按站点归到一起：
+     * 一集弹幕不到 MIN_COUNT 条就把其它站的同一集也拉过来合并，冷门片才有得看。
+     * 只收「同一季」的候选：哥谭第一季的弹幕要是混进第二季、衍生剧，就全串了。
+     */
+    const base = best.animeTitle
+    const cands: Cand[] = []
+    for (const a of eps.animes ?? []) {
+      if (!sameShow(a.animeTitle, base)) continue
+      const srcs = sourcesOf(a.animeTitle, a.source)
+      for (const ep of a.episodes ?? []) {
+        // episodeNumber 经常是空串，Number('') 是 0，不能拿来直接比
+        const noRaw = String(ep.episodeNumber ?? '').trim()
+        const no = Number(noRaw)
+        if (noRaw && Number.isFinite(no) && no !== epNo) continue
+        cands.push({ ep, animeTitle: a.animeTitle, srcs })
+      }
+    }
+    if (!cands.length) {
       return { ok: false, count: 0, comments: [], error: `没找到第 ${epNo} 集的弹幕` }
     }
 
-    /* 同名条目常常好几个（电影版/续集/不同字幕组），几个一起问，谁先拿到用谁 */
-    const winner = await new Promise<{ ep: EpisodeHit; list: DanmakuItem[] } | null>((resolve) => {
-      const pool = candidates.slice(0, 3)
-      let left = pool.length
-      let bestEp: { ep: EpisodeHit; list: DanmakuItem[] } | null = null
-      let settled = false
-      const finish = (): void => {
-        if (settled) return
-        settled = true
-        resolve(bestEp)
+    const tasks = cands.slice(0, MAX_SRC).map((c) => loadSafe(c))
+
+    /*
+     * 先等第一个有内容的源：热门片到这儿就够了，不用陪着慢站一起等。
+     * 一集弹幕够厚（≥ MIN_COUNT）就直接用它，文案也干净，只写一个站。
+     */
+    const first = await firstMatching(tasks, (v) => v.list.length > 0)
+    if (first && first.list.length >= MIN_COUNT) {
+      const result: DanmakuResult = {
+        ok: true,
+        count: first.list.length,
+        comments: first.list,
+        episodeTitle: first.c.ep.episodeTitle,
+        animeTitle: first.c.animeTitle,
+        source: first.c.srcs[0],
+        sources: first.c.srcs
       }
-      for (const ep of pool) {
-        void (async () => {
-          try {
-            const list = await loadComments(ep.episodeId)
-            if (list.length) {
-              if (!settled) {
-                settled = true
-                resolve({ ep, list })
-              }
-              return
-            }
-          } catch {
-            /* 这一集问不到就等别的候选 */
-          }
-          if (!bestEp) bestEp = { ep, list: [] }
-          if (--left <= 0) finish()
-        })()
-      }
-    })
-    if (!winner || !winner.list.length) {
+      cache.set(key, { at: Date.now(), result })
+      return result
+    }
+
+    /* 太薄：把其它站的同一集也收进来，合并去重 */
+    const all = (await Promise.all(tasks)).filter((v) => v.list.length)
+    if (!all.length) {
       return { ok: false, count: 0, comments: [], error: `弹幕库里第 ${epNo} 集还没有人发弹幕` }
+    }
+    const comments = mergeComments(all.map((v) => v.list))
+    const sources: string[] = []
+    for (const v of all) {
+      for (const s of v.c.srcs) if (!sources.includes(s)) sources.push(s)
     }
 
     const result: DanmakuResult = {
       ok: true,
-      count: winner.list.length,
-      comments: winner.list,
-      episodeTitle: winner.ep.episodeTitle,
-      animeTitle: best.animeTitle,
-      source: sourceOf(best.animeTitle, best.source)
+      count: comments.length,
+      comments,
+      episodeTitle: all[0].c.ep.episodeTitle,
+      animeTitle: all[0].c.animeTitle,
+      source: sources[0],
+      sources
     }
     cache.set(key, { at: Date.now(), result })
     return result

@@ -201,10 +201,12 @@ function dmInfoHtml(dm: DanmakuResult | null, dmOn: boolean): string {
   if (!dm.ok) {
     return `<span class="mx-dm-info dim">${escHtml(dm.error || '暂无弹幕')}</span>`
   }
-  const src = dm.source ? (DM_SOURCE_CN[dm.source] ?? dm.source) : ''
-  return `<span class="mx-dm-info${dmOn ? '' : ' off'}">本集共有 ${dm.count} 条弹幕${
-    src ? `（来源为 ${escHtml(src)}）` : ''
-  }</span>`
+  const list = dm.sources?.length ? dm.sources : dm.source ? [dm.source] : []
+  const names = list.map((s) => escHtml(DM_SOURCE_CN[s] ?? s))
+  const src = names.length
+    ? `（来源为 ${names.slice(0, 2).join(' + ')}${names.length > 2 ? ` 等 ${names.length} 个站` : ''}）`
+    : ''
+  return `<span class="mx-dm-info${dmOn ? '' : ' off'}">本集共有 ${dm.count} 条弹幕${src}</span>`
 }
 
 /** 面板里的一条滑杆设置 */
