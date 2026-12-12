@@ -8,6 +8,31 @@ import { setImmersive } from './shell'
 
 let booted = false
 
+/**
+ * 内置弹幕服务预热。
+ *
+ * App 里打包了 Node 运行时（danmu-api），启动时由插件在后台线程拉起，监听 127.0.0.1:9321。
+ * Node 解压 + 加载依赖要一两秒，这期间进播放页会取不到弹幕。这里先探一遍端口，
+ * 只写日志、不阻塞渲染；真正请求时 danmaku.ts 自己还会重试。
+ */
+function warmDanmakuNode(): void {
+  if (!Capacitor.isNativePlatform()) return
+  let n = 0
+  const probe = async (): Promise<void> => {
+    n++
+    try {
+      // 拿不到数据没关系，只要有 HTTP 响应就说明服务已经在监听
+      const res = await fetch('http://127.0.0.1:9321/api/cache/animes', { method: 'GET' })
+      console.log(`[danmu] 内置服务就绪（第 ${n} 次探测，HTTP ${res.status}）`)
+      return
+    } catch {
+      if (n < 25) window.setTimeout(() => void probe(), 800)
+      else console.warn('[danmu] 内置服务 20 秒未就绪，弹幕会退回局域网地址')
+    }
+  }
+  window.setTimeout(() => void probe(), 600)
+}
+
 async function setupNative(): Promise<void> {
   // 深色底 → 状态栏用浅色图标（Style.Light 才是"深底配白图标"）
   try {
@@ -45,5 +70,8 @@ export async function bootstrap(): Promise<void> {
   await bootStores()
   seedPreset()
   ;(window as unknown as { api: Window['api'] }).api = buildApi()
-  if (Capacitor.isNativePlatform()) await setupNative()
+  if (Capacitor.isNativePlatform()) {
+    await setupNative()
+    warmDanmakuNode()
+  }
 }

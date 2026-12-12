@@ -38,7 +38,8 @@ export function Settings(): JSX.Element {
   }
 
   async function probeDmBase(): Promise<void> {
-    const base = dmBase.trim().replace(/\/+$/, '')
+    // 留空表示自动：测的就是当前实际在用的那个地址
+    const base = dmBase.trim().replace(/\/+$/, '') || window.api.danmakuBase()
     if (!base) {
       setDmProbe('先填地址')
       return
@@ -50,7 +51,7 @@ export function Settings(): JSX.Element {
       const res = await fetch(`${base}/api/v2/search/anime?keyword=test`, { signal: ctl.signal })
       setDmProbe(res.ok ? '连接正常' : `有响应但报错：HTTP ${res.status}`)
     } catch {
-      setDmProbe('连不上：检查 PC 是否开机、是否同一个 Wi-Fi')
+      setDmProbe('连不上：内置服务可能还在启动，稍等再试；填了 PC 地址的话检查是否同 Wi-Fi')
     } finally {
       window.clearTimeout(timer)
     }
@@ -324,15 +325,15 @@ export function Settings(): JSX.Element {
       <section className="section">
         <div className="section-head">
           <h3 className="section-title">弹幕服务</h3>
-          <span className="section-more muted">平板自己不跑弹幕服务，去 PC 的局域网端口取</span>
+          <span className="section-more muted">默认用 App 内置的弹幕服务，不用开 PC</span>
         </div>
         <div className="panel">
           <div className="form-row">
             <label className="field grow">
-              <span className="field-label">服务地址</span>
+              <span className="field-label">服务地址（留空＝自动）</span>
               <input
                 value={dmBase}
-                placeholder="http://192.168.31.144:9322"
+                placeholder="自动：先试内置，再试 PC 局域网"
                 onChange={(e) => setDmBase(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') saveDmBase()
@@ -347,7 +348,7 @@ export function Settings(): JSX.Element {
             </button>
           </div>
           <div className="muted" style={{ marginTop: 8 }}>
-            {dmProbe || 'PC 上开着 MovieSMX 即可；地址换了（路由器重新分配 IP）就在这里改。'}
+            {dmProbe || '留空就走内置服务：出门、离开家里 Wi-Fi 也能有弹幕。想强制用 PC 就在这儿填 PC 地址。'}
           </div>
         </div>
       </section>

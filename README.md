@@ -30,12 +30,12 @@ $env:Path         = "$env:JAVA_HOME\bin;$env:ANDROID_HOME\platform-tools;$env:Pa
 
 ```powershell
 npm install
+npm run nodejs:deps            # 第一次构建必跑：装内置弹幕服务的运行时依赖（不进 git）
 npx vite build                 # 产物在 www/
 npx cap sync android           # 同步到 android/app/src/main/assets/public
 cd android
-.\gradlew.bat assembleDebug    # 产物 android/app/build/outputs/apk/debug/app-debug.apk
-adb install -r app\build\outputs\apk\debug\app-debug.apk
-adb shell pm clear cn.sunmanxu.moviesmx.tablet   # 界面没更新时清一次 WebView 缓存
+.\gradlew.bat assembleRelease  # 产物 android/app/build/outputs/apk/release/app-release-unsigned.apk
+# 用 debug keystore 对齐签名后再装（release 包体积比 debug 小一半）
 ```
 
 包名 `cn.sunmanxu.moviesmx.tablet`，应用名「MovieSMX 平板版」。
@@ -124,18 +124,35 @@ adb shell pm clear cn.sunmanxu.moviesmx.tablet   # 界面没更新时清一次 W
 
 ## 弹幕从哪来
 
-平板自己不跑弹幕服务（没有 Node 主进程），弹幕走家里 PC 上那套 danmu-api：
+**默认走 App 内置的弹幕服务，不用开电脑，带出门也能用。**
 
-1. PC 上的 MovieSMX 启动时会拉起 `resources/danmu/danmu-api/danmu_api/server.js`，监听 `127.0.0.1:9321`（只绑回环）。
-2. 为了让平板能取到，在 PC 上用 netsh 把局域网 9322 转到本机 9321：
+做法是把 danmu-api 整个塞进 APK，由 `@capawesome/capacitor-nodejs` 提供的 Node 24 运行时在 App 里跑：
 
-   ```bat
-   netsh interface portproxy add v4tov4 listenport=9322 listenaddress=0.0.0.0 connectport=9321 connectaddress=127.0.0.1
-   ```
+1. 源码放在 `src/renderer/public/nodejs/`（`danmu_api/` + `config/` + 运行时 `node_modules`），构建时随 assets 打进包；
+2. `capacitor.config.json` 里 `plugins.Nodejs = { nodeDir: 'nodejs', startMode: 'auto' }`，进 App 就由插件在后台线程启动 `danmu_api/server.js`，监听 `127.0.0.1:9321`；
+3. 渲染层 `src/native/danmaku.ts` 默认取 `http://127.0.0.1:9321/smx_local_only`（`TOKEN` 改成非默认值后必须带路径）；
+4. 取不到（Node 还没起完、或个别设备起不来）就退回家里 PC 的局域网地址 `http://192.168.31.144:9322`，两个地址按顺序自动试，成功过的会记住；
+5. 「设置 → 弹幕服务」留空＝自动；想强制用 PC 就填 PC 地址。
 
-   同时放行入站 9322（防火墙 `MovieSMX 弹幕服务（任意网络 9322）`）。
-3. 平板侧 `src/native/danmaku.ts` 直接 `fetch http://<PC-IP>:9322/api/v2/...`，逻辑和桌面版 `src/main/danmaku.ts` 一致（自动匹配、同名条目并查、手动指定记在 localStorage）；
-4. 地址在「设置 → 弹幕服务」里改，默认 `http://192.168.31.144:9322`；路由器重新分配 IP 之后在这儿改一下就行，旁边有「测试」按钮直接试连通。
+内置那套依赖是精简过的：删掉 `@electric-sql/pglite`（26MB）和 `drizzle-orm`（16MB）这两个用不到的数据库包，`esbuild` 是构建期工具也不打包。`node_modules` 从 76.7MB 降到 34MB。
+
+体积代价：`libnode.so` 未压缩 117MB、strip + 压缩后约 38MB，APK 从 9MB 涨到 58MB。`build.gradle` 里用 `abiFilters 'arm64-v8a'` 只打一种架构、`useLegacyPackaging true` 让 so 参与压缩，否则会是 142MB。
+
+> 构建这套需要 NDK。NDK 放在含中文的路径（`E:\AI相关\工具\android-sdk`）下时 clang 会报 `unable to execute command: unspecified system_category error`，解法是建一个纯英文 junction 指过去，并把 `android/local.properties` 的 `sdk.dir` 指到 junction：
+> ```
+> New-Item -ItemType Junction -Path "E:\AndroidSDK\sdk" -Target "E:\AI相关\工具\android-sdk"
+> sdk.dir=E\:\\AndroidSDK\\sdk
+> ```
+
+### 兜底：PC 上的 danmu-api
+
+内置服务起不来时才会用到。PC 上的 MovieSMX 启动时会拉起 `resources/danmu/danmu-api/danmu_api/server.js`，只监听 `127.0.0.1:9321`，所以要在 PC 上用 netsh 把局域网 9322 转过去：
+
+```bat
+netsh interface portproxy add v4tov4 listenport=9322 listenaddress=0.0.0.0 connectport=9321 connectaddress=127.0.0.1
+```
+
+同时放行入站 9322（防火墙 `MovieSMX 弹幕服务（任意网络 9322）`）。
 
 ### 弹幕太少时跨站补齐
 
@@ -147,7 +164,7 @@ danmu-api 搜一集的时候会同时给出 B站 / 爱奇艺 / 腾讯 / 360 / �
 - 控制条那行字会写清来源：单源是「（来源为 B站）」，合并了多站就是「（来源为 B站 + 爱奇艺 等 4 个站）」。
 - 首次请求要走上游，冷门集可能要几秒；danmu-api 有 12 小时缓存，同一集再看基本是秒开。
 
-弹幕必须和 PC 在同一个 Wi-Fi 下、PC 开着 MovieSMX 才有；PC 没开机时播放页那行字会写"连不上弹幕服务"。
+弹幕只需要外网（抓 B站/爱奇艺这些站），不需要和 PC 在同一个 Wi-Fi。只有退回 PC 兜底时才要求同网、且 PC 开着 MovieSMX。
 
 ## v0.2.0 更新内容（相对 v0.1.0）
 

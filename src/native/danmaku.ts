@@ -7,7 +7,14 @@
 
 import type { DanmakuHit, DanmakuItem, DanmakuResult } from '@shared/types'
 
-const DEFAULT_BASE = 'http://192.168.31.144:9322'
+/**
+ * 两个默认地址，按顺序试：
+ * 1) 本机内置服务（App 里打包了 Node 运行时，进 App 就起在 9321）——出门、断网都能用
+ * 2) 家里 PC 的 danmu-api（局域网 9322）——内置服务起不来时的兜底
+ * 用户手填过地址就只用手填的那个。
+ */
+const LOCAL_BASE = 'http://127.0.0.1:9321/smx_local_only'
+const LAN_BASE = 'http://192.168.31.144:9322'
 const BASE_KEY = 'smx.danmaku.base'
 const PICK_KEY = 'smx.danmaku.pick'
 const TIMEOUT = 25000
@@ -24,21 +31,33 @@ function readBase(): string {
     const v = localStorage.getItem(BASE_KEY)?.trim()
     if (v) return v.replace(/\/+$/, '')
   } catch {
-    /* localStorage 不可用就用默认 */
+    /* localStorage 不可用就走自动 */
   }
-  return DEFAULT_BASE
+  return ''
 }
 
+/** 用户没手填时为空串，表示「自动挑一个能用的」 */
 let base = readBase()
+/** 上一次成功的地址，下次优先用它，省掉一次失败重试 */
+let lastGood = ''
+
+function candidates(): string[] {
+  if (base) return [base]
+  const list: string[] = []
+  if (lastGood) list.push(lastGood)
+  for (const b of [LOCAL_BASE, LAN_BASE]) if (!list.includes(b)) list.push(b)
+  return list
+}
 
 export function danmakuBase(): string {
-  return base
+  return base || lastGood || LOCAL_BASE
 }
 
-/** 设置里改地址：留空就是回到默认 */
+/** 设置里改地址：留空就是回到「内置优先、PC 兜底」的自动模式 */
 export function setDanmakuBase(v: string): void {
   const clean = v.trim().replace(/\/+$/, '')
-  base = clean || DEFAULT_BASE
+  base = clean
+  lastGood = ''
   try {
     if (clean) localStorage.setItem(BASE_KEY, clean)
     else localStorage.removeItem(BASE_KEY)
@@ -47,19 +66,43 @@ export function setDanmakuBase(v: string): void {
   }
 }
 
-async function getJson<T>(path: string, timeout = TIMEOUT): Promise<T> {
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms))
+}
+
+/** 单次请求；网络不通会抛，HTTP 错误也会抛 */
+async function fetchOnce<T>(url: string, timeout: number): Promise<T> {
   const ctl = new AbortController()
   const timer = setTimeout(() => ctl.abort(), timeout)
   try {
-    const res = await fetch(`${base}${path}`, {
-      signal: ctl.signal,
-      headers: { Accept: 'application/json' }
-    })
+    const res = await fetch(url, { signal: ctl.signal, headers: { Accept: 'application/json' } })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
     return (await res.json()) as T
   } finally {
     clearTimeout(timer)
   }
+}
+
+async function getJson<T>(path: string, timeout = TIMEOUT): Promise<T> {
+  const list = candidates()
+  let lastErr: unknown
+  for (const b of list) {
+    // 刚进 App 时内置的 Node 可能还在启动，给本机地址多试两次
+    const tries = /^http:\/\/(127\.0\.0\.1|localhost)/.test(b) ? 3 : 1
+    for (let t = 0; t < tries; t++) {
+      try {
+        const data = await fetchOnce<T>(`${b}${path}`, timeout)
+        lastGood = b
+        return data
+      } catch (e) {
+        lastErr = e
+        // 超时说明服务在、只是这集慢；换地址也没用，直接抛
+        if ((e as Error)?.name === 'AbortError') throw e
+        if (t + 1 < tries) await sleep(1200)
+      }
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('连不上弹幕服务')
 }
 
 /** 「迷宫饭(2023)【日番】from bilibili」→「迷宫饭」 */
@@ -486,7 +529,7 @@ export async function fetchDanmaku(
       ok: false,
       count: 0,
       comments: [],
-      error: `连不上弹幕服务（${base}）：${(err as Error).message}`
+      error: `连不上弹幕服务（${danmakuBase()}）：${(err as Error).message}`
     }
   }
 }

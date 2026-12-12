@@ -9,6 +9,10 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 2
         versionName "0.2.0"
+        ndk {
+            // 内置 Node 运行时只有 arm64 版本，只打这一种架构，APK 不会被其它 ABI 撑大
+            abiFilters 'arm64-v8a'
+        }
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -20,6 +24,12 @@ android {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+    packagingOptions {
+        jniLibs {
+            // libnode.so 有一百多兆，不压缩 APK 直接翻倍；这里允许安装时解压，包体小一半
+            useLegacyPackaging true
         }
     }
 }
