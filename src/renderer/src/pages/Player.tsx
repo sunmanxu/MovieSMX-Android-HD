@@ -165,6 +165,48 @@ function ctlEl(name: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(`.art-control-${name}`)
 }
 
+/** 弹幕站点代号 → 人看的名字 */
+const DM_SOURCE_CN: Record<string, string> = {
+  bilibili: 'B站',
+  tencent: '腾讯视频',
+  youku: '优酷',
+  iqiyi: '爱奇艺',
+  imgo: '芒果TV',
+  migu: '咪咕视频',
+  sohu: '搜狐视频',
+  leshi: '乐视',
+  xigua: '西瓜视频',
+  dandan: '弹弹play',
+  animeko: 'Animeko',
+  renren: '人人视频',
+  hanjutv: '韩剧TV',
+  douban: '豆瓣',
+  maiduidui: '埋堆堆',
+  aiyifan: '爱壹帆',
+  hongguo: '红果'
+}
+
+function escHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) =>
+    c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : c === '"' ? '&quot;' : '&#39;'
+  )
+}
+
+/**
+ * 弹幕按钮左边那行小字：本集共有 N 条弹幕（来源为 xx）。
+ * 拿不到就说明卡在哪，别把 0 条当成"这集没人发"。
+ */
+function dmInfoHtml(dm: DanmakuResult | null, dmOn: boolean): string {
+  if (!dm) return '<span class="mx-dm-info dim">弹幕加载中…</span>'
+  if (!dm.ok) {
+    return `<span class="mx-dm-info dim">${escHtml(dm.error || '暂无弹幕')}</span>`
+  }
+  const src = dm.source ? (DM_SOURCE_CN[dm.source] ?? dm.source) : ''
+  return `<span class="mx-dm-info${dmOn ? '' : ' off'}">本集共有 ${dm.count} 条弹幕${
+    src ? `（来源为 ${escHtml(src)}）` : ''
+  }</span>`
+}
+
 /** 面板里的一条滑杆设置 */
 function DmxSlider(props: {
   label: string
@@ -238,6 +280,8 @@ export function Player(): JSX.Element {
   const [started, setStarted] = useState(false)
   /** 起播等了多久（秒），超过几秒才显示出来让人有底 */
   const [waited, setWaited] = useState(0)
+  /** 控制条那行弹幕统计：控件比 React 生命周期长，重建控件时要从这里拿最新值 */
+  const dmRef = useRef<DanmakuResult | null>(null)
 
   /** 起播看门狗：12 秒没画面就换源 */
   const watchdogRef = useRef(0)
@@ -545,6 +589,13 @@ export function Player(): JSX.Element {
     return () => document.body.classList.remove('cinema')
   }, [lineIndex, epIndex])
 
+  /* 控制条那行弹幕统计：dm 回来了就地改 DOM，不必重建控件 */
+  useEffect(() => {
+    dmRef.current = dm
+    const el = ctlEl('mxDmInfo')
+    if (el) el.innerHTML = dmInfoHtml(dm, dmOn)
+  }, [dm, dmOn])
+
   /* Esc：先退出小窗，再收弹幕设置，再收抽屉，最后退回上一页 */
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -815,6 +866,10 @@ export function Player(): JSX.Element {
         if (live.current.next >= 0) goTo(lineIndex, live.current.next)
       })
       mountCtl('mxEp', 5, 'right', ctlHtml('layers', '选集'), '选集', () => setDrawer((v) => !v))
+      // 弹幕按钮左边一行小字：本集共有 N 条弹幕（来源为 xx），点它等于打开弹幕设置
+      mountCtl('mxDmInfo', 9, 'right', dmInfoHtml(dmRef.current, live.current.dmOn), '', () => {
+        setDmPanel(true)
+      })
       mountCtl('mxDm', 10, 'right', dmCtlHtml('switch', live.current.dmOn), '弹幕开关', () => {
         updateSettings({ danmaku: !live.current.dmOn })
       })

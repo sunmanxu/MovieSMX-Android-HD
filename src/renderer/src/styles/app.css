@@ -1472,6 +1472,40 @@ a.section-more:hover {
   transform: rotate(90deg);
 }
 
+/*
+ * 弹幕按钮左边那行统计：本集共有 N 条弹幕（来源为 xx）。
+ * 只是备注，别抢按钮的注意力：小字、半透明、没有底色和边框。
+ */
+.art-video-player .art-control-mxDmInfo {
+  cursor: pointer;
+}
+
+.art-video-player .art-control .mx-dm-info {
+  display: inline-block;
+  max-width: 34vw;
+  overflow: hidden;
+  font-size: 11.5px;
+  line-height: 1;
+  letter-spacing: 0.15px;
+  color: #dfe6f2;
+  opacity: 0.66;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  transition: opacity 160ms var(--ease);
+}
+
+/* 加载中 / 取不到：更淡一点，跟自己这集的正常状态区分开 */
+.art-video-player .art-control .mx-dm-info.dim {
+  opacity: 0.42;
+}
+
+/* 弹幕总开关关着：字还在，但是告诉自己"现在没在飘" */
+.art-video-player .art-control .mx-dm-info.off {
+  opacity: 0.36;
+}
+
+/* 触屏没有真 hover，别让手指扫过一次就把这行字永久点亮 */
+
 /* ------------------------------------------------------- 手动搜弹幕弹窗 */
 .dms-mask {
   position: fixed;

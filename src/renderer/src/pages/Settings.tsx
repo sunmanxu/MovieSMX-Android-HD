@@ -23,9 +23,38 @@ export function Settings(): JSX.Element {
   const [loginBusy, setLoginBusy] = useState(false)
   const [loginNote, setLoginNote] = useState('')
   const hasCookie = Boolean((settings.doubanCookie ?? '').trim())
+  /** 弹幕服务地址（平板连 PC 的 9322），改完点保存才生效 */
+  const [dmBase, setDmBase] = useState(() => window.api.danmakuBase())
+  const [dmProbe, setDmProbe] = useState('')
 
   const siteCount = subs.reduce((n, s) => n + s.sites.length, 0)
   const liveCount = subs.reduce((n, s) => n + s.live.length, 0)
+
+  function saveDmBase(): void {
+    window.api.danmakuSetBase(dmBase)
+    setDmBase(window.api.danmakuBase())
+    setDmProbe('已保存')
+    window.setTimeout(() => setDmProbe(''), 2500)
+  }
+
+  async function probeDmBase(): Promise<void> {
+    const base = dmBase.trim().replace(/\/+$/, '')
+    if (!base) {
+      setDmProbe('先填地址')
+      return
+    }
+    setDmProbe('连接中…')
+    const ctl = new AbortController()
+    const timer = window.setTimeout(() => ctl.abort(), 8000)
+    try {
+      const res = await fetch(`${base}/api/v2/search/anime?keyword=test`, { signal: ctl.signal })
+      setDmProbe(res.ok ? '连接正常' : `有响应但报错：HTTP ${res.status}`)
+    } catch {
+      setDmProbe('连不上：检查 PC 是否开机、是否同一个 Wi-Fi')
+    } finally {
+      window.clearTimeout(timer)
+    }
+  }
 
   /** 一键登录：弹豆瓣登录窗口，登录成功后主进程会把 Cookie 存好 */
   async function loginDouban(): Promise<void> {
@@ -289,6 +318,37 @@ export function Settings(): JSX.Element {
               </div>
             </div>
           </details>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="section-head">
+          <h3 className="section-title">弹幕服务</h3>
+          <span className="section-more muted">平板自己不跑弹幕服务，去 PC 的局域网端口取</span>
+        </div>
+        <div className="panel">
+          <div className="form-row">
+            <label className="field grow">
+              <span className="field-label">服务地址</span>
+              <input
+                value={dmBase}
+                placeholder="http://192.168.31.144:9322"
+                onChange={(e) => setDmBase(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') saveDmBase()
+                }}
+              />
+            </label>
+            <button type="button" className="btn btn-sm" disabled={dmProbe === '连接中…'} onClick={() => void probeDmBase()}>
+              测试
+            </button>
+            <button type="button" className="btn btn-primary" onClick={saveDmBase}>
+              保存
+            </button>
+          </div>
+          <div className="muted" style={{ marginTop: 8 }}>
+            {dmProbe || 'PC 上开着 MovieSMX 即可；地址换了（路由器重新分配 IP）就在这里改。'}
+          </div>
         </div>
       </section>
 

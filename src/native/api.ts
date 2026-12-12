@@ -6,6 +6,7 @@ import { checkMedia } from './mediaCheck'
 import { pickPlayable } from './pickSource'
 import { checkUpdate } from './update'
 import { ipFeed } from './ipfeed'
+import { danmakuBase, fetchDanmaku, fetchDanmakuFrom, forgetPick, searchDanmaku, setDanmakuBase } from './danmaku'
 import { APP_VERSION } from './version'
 
 /** 搜索分片：桌面版靠主进程 send，这里用本地订阅表分发 */
@@ -61,7 +62,19 @@ function buildApi(): Window['api'] {
     others: async (siteId: string, vodId: string, name: string) =>
       svc.otherSources(siteId, vodId, name),
 
-    danmaku: async () => ({ ok: false, count: 0, comments: [], error: '平板端暂未接弹幕' }),
+    danmaku: async (name: string, epLabel: string, epIndex: number) =>
+      fetchDanmaku(name, epLabel, epIndex),
+    danmakuSearch: async (keyword: string) => searchDanmaku(keyword),
+    danmakuPick: async (
+      animeId: number,
+      name: string,
+      animeTitle: string,
+      epLabel: string,
+      epIndex: number
+    ) => fetchDanmakuFrom(animeId, epLabel, epIndex, { name, animeTitle }),
+    danmakuForget: async (name: string) => forgetPick(name),
+    danmakuBase: () => danmakuBase(),
+    danmakuSetBase: (v: string) => setDanmakuBase(v),
     resolve: async (url: string, referer?: string) => {
       const r = await resolvePlayUrl(url, referer)
       return { ok: r.ok, url: r.url, direct: r.direct, error: r.error }

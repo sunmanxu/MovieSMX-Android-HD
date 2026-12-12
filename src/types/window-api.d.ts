@@ -68,6 +68,9 @@ declare global {
         epIndex: number
       ) => Promise<DanmakuResult>
       danmakuForget: (name: string) => Promise<boolean>
+      /** 平板端：弹幕服务地址（PC 的局域网 9322） */
+      danmakuBase: () => string
+      danmakuSetBase: (v: string) => void
       resolve: (
         url: string,
         referer?: string
