@@ -61,6 +61,24 @@ adb shell pm clear cn.sunmanxu.moviesmx.tablet   # 界面没更新时清一次 W
 横竖屏都跟随系统（`android:screenOrientation="fullUser"`）。竖屏时侧栏收成 72px 图标条，
 海报墙自动减列，分类/排序/片源这些横排行允许换行。
 
+## 版本检查与发版
+
+顶栏版本号左边固定显示更新状态，**每次启动自动查**（`src/native/update.ts`）：
+
+- 有更新 → 橙色「有更新版本」，点一下去 GitHub Release 页
+- 已最新 → 绿色「已最新版本」
+- 查不到（断网）→ 灰色「检查更新」，点一下重试
+
+数据源是公开仓库的 GitHub API（不用 token、不限速到 60 次/小时）：
+优先取最新 Release 的 tag，没有 Release 就退回最新 tag，跟本地 `APP_VERSION` 做语义版本比较。
+
+发版步骤（三处版本号必须一致）：
+
+1. 改 `src/native/version.ts` 的 `APP_VERSION`、`package.json`、`android/app/build.gradle`（`versionName`）
+2. `git tag vX.Y.Z` 并推送
+3. GitHub 建 Release，正文写本版改动，附件传 APK（`MovieSMX-Android-HD-vX.Y.Z.apk`）
+4. 装老版本的平板下次打开就会显示橙色「有更新版本」
+
 ## 片源可达性
 
 采集站背后的播放 CDN 会按出口 IP / 区域限制，同一个站不同片子可能挂在不同域名上。
@@ -72,6 +90,6 @@ adb shell pm clear cn.sunmanxu.moviesmx.tablet   # 界面没更新时清一次 W
 ## 当前进度（v0.1.0）
 
 已完成：首页海报墙、分类、详情页、聚合搜索、多片源列表、播放页、HLS 播放、
-自动换源、继续观看、收藏、设置里的订阅管理。
+自动换源、继续观看、收藏、设置里的订阅管理、启动自动检查新版本、横竖屏适配。
 
 未做：豆瓣登录与评分同步、弹幕、电视直播、平板双栏布局、屏幕常亮、返回键逐层退。
