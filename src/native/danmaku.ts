@@ -13,7 +13,7 @@ import type { DanmakuHit, DanmakuItem, DanmakuResult } from '@shared/types'
  * 2) 家里 PC 的 danmu-api（局域网 9322）——内置服务起不来时的兜底
  * 用户手填过地址就只用手填的那个。
  */
-const LOCAL_BASE = 'http://127.0.0.1:9321/smx_local_only'
+const LOCAL_BASE = 'http://127.0.0.1:9321/87654321'
 const LAN_BASE = 'http://192.168.31.144:9322'
 const BASE_KEY = 'smx.danmaku.base'
 const PICK_KEY = 'smx.danmaku.pick'
