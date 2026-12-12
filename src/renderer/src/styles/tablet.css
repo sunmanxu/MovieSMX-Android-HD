@@ -155,35 +155,10 @@ textarea {
 /* ------------------------------------------------------------ 竖屏 */
 
 @media (orientation: portrait) {
-  /* 侧栏收成图标条，把宽度让给海报墙（留白仍按 insets 让开系统栏） */
+  /* 竖屏侧栏保留完整文字（不用图标条），只是把留白按 insets 让开系统栏 */
   .sidebar {
-    width: 72px;
-    flex: 0 0 72px;
-    padding-top: calc(10px + var(--inset-top));
-    padding-bottom: calc(10px + var(--inset-bottom));
-    padding-left: 8px;
-    padding-right: 8px;
-  }
-
-  .sidebar-brand {
-    justify-content: center;
-    padding: 0 0 14px;
-  }
-
-  .brand-text {
-    display: none;
-  }
-
-  .nav-item {
-    justify-content: center;
-    gap: 0;
-    padding: 0;
-  }
-
-  /* 图标条只留图标，文字和计数都收起来 */
-  .nav-item span,
-  .sidebar-foot {
-    display: none;
+    padding-top: calc(12px + var(--inset-top));
+    padding-bottom: calc(12px + var(--inset-bottom));
   }
 
   .topbar {
@@ -193,8 +168,9 @@ textarea {
     padding-bottom: 0;
   }
 
+  /* 侧栏占掉 176px，搜索框收窄一点别挤到版本号 */
   .search-box {
-    width: min(420px, 54vw);
+    width: min(360px, 44vw);
   }
 
   /* 竖屏一列能放的卡片少一点，卡片本身大一点更好点 */

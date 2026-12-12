@@ -153,11 +153,7 @@ function dmFlagSvg(on: boolean): string {
  * 弹幕按钮：圆角方框里一个「弹」字，右下角压一枚小徽章——
  * 开关挂对勾（关掉变斜杠），设置挂齿轮（hover 会转）。
  */
-function dmCtlHtml(kind: 'switch' | 'gear' | 'find', on: boolean): string {
-  if (kind === 'find') {
-    // 放大镜：片名打错字、匹配不到时，点它自己搜
-    return `<span class="mx-ctl"><span class="mx-dm-ic find"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.6" cy="10.6" r="6.4"/><path d="m15.4 15.4 4.2 4.2"/></svg></span></span>`
-  }
+function dmCtlHtml(kind: 'switch' | 'gear', on: boolean): string {
   const mark =
     kind === 'gear'
       ? `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-linecap="round">${GEAR}</svg>`
@@ -822,21 +818,6 @@ export function Player(): JSX.Element {
       mountCtl('mxDmSet', 11, 'right', dmCtlHtml('gear', false), '弹幕设置', () => {
         setDmPanel((v) => !v)
       })
-      mountCtl(
-        'mxDmFind',
-        12,
-        'right',
-        dmCtlHtml('find', false),
-        '搜弹幕：片名对不上时自己搜',
-        () => {
-          setFindKw((v) => v || detail?.name || '')
-          setFindErr('')
-          setFindHits([])
-          setDmPanel(false)
-          setDrawer(false)
-          setDmFind(true)
-        }
-      )
       mountCtl('mxMini', 40, 'right', ctlHtml('windowMini', '小窗'), '小窗模式：缩小并置顶', () => {
         // 直接在元素上刷高亮，别绕一圈等 effect
         const next = !miniState.current

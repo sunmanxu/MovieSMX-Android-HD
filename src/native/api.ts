@@ -5,6 +5,7 @@ import { resolvePlayUrl } from './resolve'
 import { checkMedia } from './mediaCheck'
 import { pickPlayable } from './pickSource'
 import { checkUpdate } from './update'
+import { ipFeed } from './ipfeed'
 import { APP_VERSION } from './version'
 
 /** 搜索分片：桌面版靠主进程 send，这里用本地订阅表分发 */
@@ -42,7 +43,8 @@ function buildApi(): Window['api'] {
 
     home: async () => svc.home(),
     homeCached: async () => svc.homeCached(),
-    ip: { feed: async () => ({ items: [], running: false, done: 0, total: 0, at: 0 }) },
+    // 漫威 / DC 片池：按关键词扫各站 + 内置封面池，和桌面版同一套规则
+    ip: { feed: async (owner: 'marvel' | 'dc', force?: boolean) => ipFeed(owner, force) },
     categoryFeed: async (bucket: CatKey, page: number) => svc.categoryFeed(bucket, page),
 
     search: async (wd: string, streamId?: string) =>
