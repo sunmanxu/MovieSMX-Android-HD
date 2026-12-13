@@ -281,7 +281,6 @@ a {
   align-items: center;
   gap: 10px;
   padding: 0 176px 0 24px;
-  border-bottom: 1px solid var(--line);
   background: linear-gradient(180deg, rgba(16, 19, 24, 0.95), rgba(11, 13, 16, 0.88));
   backdrop-filter: saturate(160%) blur(14px);
   -webkit-app-region: drag;
@@ -2959,9 +2958,8 @@ a.section-more:hover {
   gap: 16px;
   margin: 2px -28px 18px;
   padding: 12px 28px 14px;
-  /* 底板做实：滚上去的内容一律被挡住，不留半截残影 */
+  /* 底板做实：滚上去的内容一律被挡住，不留半截残影；不要再加分隔线 */
   background: var(--bg);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.045);
 }
 
 /* 右边的排序段 + 计数 */
