@@ -16,7 +16,12 @@ interface ShellPluginApi {
   setImmersive(options: { on: boolean }): Promise<void>
   canInstall(): Promise<{ granted: boolean }>
   requestInstallPermission(): Promise<void>
-  download(options: { url: string; fileName: string }): Promise<{ path: string; size: number }>
+  download(options: {
+    url: string
+    fileName: string
+    /** 换源重下时清掉半截文件，避免接在别的源的残包后面 */
+    reset?: boolean
+  }): Promise<{ path: string; size: number }>
   cancelDownload(): Promise<void>
   install(options: { path: string }): Promise<void>
   cachedApk(): Promise<{ path: string; size: number; name?: string }>
@@ -63,14 +68,15 @@ export async function requestInstallPermission(): Promise<void> {
 export async function downloadApk(
   url: string,
   fileName: string,
-  onProgress?: (p: ApkProgress) => void
+  onProgress?: (p: ApkProgress) => void,
+  reset = false
 ): Promise<{ path: string; size: number }> {
   let h: ShellListenerHandle | null = null
   try {
     if (onProgress) {
       h = await Shell.addListener('progress', (p) => onProgress(p))
     }
-    return await Shell.download({ url, fileName })
+    return await Shell.download({ url, fileName, reset })
   } finally {
     if (h) {
       try {

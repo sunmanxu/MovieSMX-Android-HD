@@ -14,6 +14,31 @@ const REPO = 'sunmanxu/MovieSMX-Android-HD'
 const API = `https://api.github.com/repos/${REPO}`
 export const RELEASES_URL = `https://github.com/${REPO}/releases/latest`
 
+export interface ApkSource {
+  name: string
+  url: string
+}
+
+/**
+ * 安装包的多条下载线路。
+ *
+ * GitHub 直连在国内不走代理时经常只有几十 KB/s，58MB 的包要下半小时。
+ * 这里挂几个公共加速前缀，下载时按「直连 → 镜像」的顺序试，速度起不来就自动换下一条。
+ * 镜像只做转发，包本身还是 GitHub 上那个；下完原生层会校验 zip 头，防止镜像回错误页。
+ */
+const MIRRORS: { name: string; prefix: string }[] = [
+  { name: 'GitHub 直连', prefix: '' },
+  { name: 'ghproxy.net', prefix: 'https://ghproxy.net/' },
+  { name: 'gh-proxy.com', prefix: 'https://gh-proxy.com/' },
+  { name: 'ghfast.top', prefix: 'https://ghfast.top/' },
+  { name: 'moeyy 镜像', prefix: 'https://github.moeyy.xyz/' }
+]
+
+export function apkSources(url?: string): ApkSource[] {
+  if (!url) return []
+  return MIRRORS.map((m) => ({ name: m.name, url: m.prefix ? m.prefix + url : url }))
+}
+
 /** 版本号转数字数组：v1.2.3 → [1,2,3] */
 function parseVer(v: string): number[] {
   return String(v)

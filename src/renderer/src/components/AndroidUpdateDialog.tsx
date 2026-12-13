@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { UpdateInfo } from '@shared/types'
+import { apkSources } from '@native/update'
 import { Icon } from './Icon'
 import {
   canInstall,
@@ -12,6 +13,10 @@ import {
 } from '@native/shell'
 
 type Phase = 'available' | 'downloading' | 'ready' | 'needPerm' | 'error'
+
+/** 10 秒内没下够 200KB 就认为这条线路太慢，自动换下一条 */
+const SLOW_MS = 10_000
+const SLOW_BYTES = 200_000
 
 /** 平板/手机端：全程在 App 内下载 APK，下完直接拉起系统安装器，不跳浏览器 */
 export function AndroidUpdateDialog({
@@ -25,14 +30,19 @@ export function AndroidUpdateDialog({
   const [percent, setPercent] = useState(0)
   const [byteText, setByteText] = useState('')
   const [msg, setMsg] = useState('')
+  const [srcIdx, setSrcIdx] = useState(0)
   const pathRef = useRef('')
   const cancelled = useRef(false)
+  /** 每次换线路 ++，用来作废旧回调 */
+  const token = useRef(0)
 
   const latest = (info.latest ?? '').replace(/^v/i, '')
   const totalMb = info.size ? (info.size / 1024 / 1024).toFixed(1) : '—'
   const fileName = `MovieSMX-v${latest}.apk`
+  const sources = useMemo(() => apkSources(info.assetUrl), [info.assetUrl])
+  const srcName = sources[srcIdx]?.name ?? '—'
 
-  // 上次下了一半 / 下完了：直接认缓存里的包，省流量
+  // 上次下完了：直接认缓存里的包，省流量
   useEffect(() => {
     void (async () => {
       if (!info.assetUrl) return
@@ -87,43 +97,84 @@ export function AndroidUpdateDialog({
     }
   }
 
-  async function download(): Promise<void> {
-    if (!info.assetUrl) {
-      setMsg('这个版本没有可下载的安装包，去 Release 页看看。')
+  /** 从指定线路开始下载；慢或失败时自动切下一条 */
+  async function runDownload(startIdx: number): Promise<void> {
+    if (!sources.length) {
+      setMsg('这个版本没有可下载的安装包。')
       setPhase('error')
       return
     }
+    const my = ++token.current
     cancelled.current = false
+    setSrcIdx(startIdx)
     setPhase('downloading')
     setPercent(0)
+    setByteText('')
     setMsg('')
+
+    const t0 = Date.now()
+    let received = 0
+    let switched = false
+
+    // 慢速看门狗：给 10 秒，拿不到 200KB 就换线路
+    const watchdog = window.setInterval(() => {
+      if (my !== token.current || switched) return
+      if (Date.now() - t0 < SLOW_MS) return
+      if (received >= SLOW_BYTES) return
+      if (startIdx + 1 >= sources.length) return
+      switched = true
+      window.clearInterval(watchdog)
+      void cancelDownload()
+      window.setTimeout(() => {
+        if (my === token.current) void runDownload(startIdx + 1)
+      }, 400)
+    }, 1200)
+
     try {
-      const r = await downloadApk(info.assetUrl, fileName, (p) => {
-        setPercent(p.percent)
-        setByteText(p.total ? `${fmt(p.received)} / ${fmt(p.total)}` : fmt(p.received))
-      })
-      if (cancelled.current) return
+      const r = await downloadApk(
+        sources[startIdx].url,
+        fileName,
+        (p) => {
+          if (my !== token.current) return
+          received = p.received
+          setPercent(p.percent)
+          setByteText(p.total ? `${fmt(p.received)} / ${fmt(p.total)}` : fmt(p.received))
+        },
+        startIdx > 0
+      )
+      window.clearInterval(watchdog)
+      if (my !== token.current) return
       pathRef.current = r.path
       setPercent(100)
       await startInstall(r.path)
     } catch (e) {
+      window.clearInterval(watchdog)
+      if (my !== token.current) return
       const m = (e as Error).message ?? '下载失败'
-      if (cancelled.current || m.includes('已取消')) {
-        setPhase('available')
-        setMsg('已取消下载，下次接着下。')
-      } else {
-        setMsg(`下载失败：${m}`)
-        setPhase('error')
+      if (m.includes('已取消') || switched) {
+        // 取消是为了换线路，交给上面的定时器接手
+        return
       }
+      if (startIdx + 1 < sources.length) {
+        setMsg(`「${sources[startIdx].name}」不通，换下一条线路…`)
+        void runDownload(startIdx + 1)
+        return
+      }
+      setMsg(`下载失败：${m}`)
+      setPhase('error')
     }
   }
 
   async function abort(): Promise<void> {
+    token.current += 1
     cancelled.current = true
     await cancelDownload()
     setPhase('available')
     setMsg('已取消下载，下次接着下。')
   }
+
+  const downloading = phase === 'downloading'
+  const canSwitch = downloading && sources.length > 1
 
   return createPortal(
     <div className="upd-mask" onClick={onClose}>
@@ -144,13 +195,17 @@ export function AndroidUpdateDialog({
           </div>
           {info.notes ? <pre className="upd-notes">{info.notes}</pre> : null}
 
-          {phase === 'downloading' ? (
+          {downloading ? (
             <>
               <div className="upd-progress">
                 <span style={{ width: `${Math.max(2, percent)}%` }} />
               </div>
               <p className="upd-msg muted">
                 正在下载 {percent}% {byteText ? `· ${byteText}` : ''}
+              </p>
+              <p className="upd-tip muted">
+                线路 {srcIdx + 1}/{sources.length}：{srcName}
+                {canSwitch ? '（太慢会自动换下一条）' : ''}
               </p>
             </>
           ) : null}
@@ -160,6 +215,11 @@ export function AndroidUpdateDialog({
           {phase === 'needPerm' ? (
             <p className="upd-tip muted">开启后退出设置页，回到这里点「安装」即可。</p>
           ) : null}
+          {phase === 'available' && sources.length > 1 ? (
+            <p className="upd-tip muted">
+              下载会在 {sources.length} 条线路里自动挑，不用挂代理；进度也会显示在通知栏。
+            </p>
+          ) : null}
         </div>
 
         <footer className="upd-foot">
@@ -168,16 +228,31 @@ export function AndroidUpdateDialog({
               <button type="button" className="btn" onClick={onClose}>
                 以后再说
               </button>
-              <button type="button" className="btn btn-primary" onClick={() => void download()}>
+              <button type="button" className="btn btn-primary" onClick={() => void runDownload(0)}>
                 下载并安装
               </button>
             </>
           ) : null}
 
           {phase === 'downloading' ? (
-            <button type="button" className="btn" onClick={() => void abort()}>
-              取消下载
-            </button>
+            <>
+              <button type="button" className="btn" onClick={() => void abort()}>
+                取消下载
+              </button>
+              {sources.length > 1 ? (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    token.current += 1
+                    void cancelDownload()
+                    window.setTimeout(() => void runDownload((srcIdx + 1) % sources.length), 400)
+                  }}
+                >
+                  换个线路
+                </button>
+              ) : null}
+            </>
           ) : null}
 
           {phase === 'ready' ? (
@@ -215,7 +290,7 @@ export function AndroidUpdateDialog({
               <button type="button" className="btn" onClick={onClose}>
                 关闭
               </button>
-              <button type="button" className="btn btn-primary" onClick={() => void download()}>
+              <button type="button" className="btn btn-primary" onClick={() => void runDownload(0)}>
                 重新下载
               </button>
             </>
