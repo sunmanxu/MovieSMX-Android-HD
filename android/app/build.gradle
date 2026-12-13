@@ -7,8 +7,8 @@ android {
         applicationId "cn.sunmanxu.moviesmx.tablet"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 10
-        versionName "1.0.2"
+        versionCode 11
+        versionName "1.0.3"
         ndk {
             // 内置 Node 运行时只有 arm64 版本，只打这一种架构，APK 不会被其它 ABI 撑大
             abiFilters 'arm64-v8a'

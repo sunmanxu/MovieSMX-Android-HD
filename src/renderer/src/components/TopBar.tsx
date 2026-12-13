@@ -43,7 +43,7 @@ export function TopBar(): JSX.Element {
       if (announce) {
         setTapMsg(r.hasUpdate ? '' : r.ok ? 'ok' : 'fail')
         window.clearTimeout(tapTimer.current)
-        tapTimer.current = window.setTimeout(() => setTapMsg(''), 2200)
+        tapTimer.current = window.setTimeout(() => setTapMsg(''), 4200)
       }
     }
     void window.api.update
@@ -54,7 +54,7 @@ export function TopBar(): JSX.Element {
         if (announce) {
           setTapMsg('fail')
           window.clearTimeout(tapTimer.current)
-          tapTimer.current = window.setTimeout(() => setTapMsg(''), 2200)
+          tapTimer.current = window.setTimeout(() => setTapMsg(''), 4200)
         }
       })
   }, [])

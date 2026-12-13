@@ -81,7 +81,12 @@ export async function httpText(url: string, o: HttpOpts = {}): Promise<string> {
   try {
     const res = await request(url, 'text', o)
     if (res.status < 200 || res.status >= 300) throw new Error(`HTTP ${res.status}`)
-    return String(res.data ?? '')
+    // 原生层对 Content-Type: application/json 的响应会直接给对象，
+    // 这里必须转回 JSON 文本，否则 String(obj) 只有 "[object Object]" 十五个字符，
+    // 上层 JSON.parse 一失败就被当成断网（GitHub API 就是这么被误判的）。
+    const d = res.data
+    if (typeof d === 'string') return d
+    return JSON.stringify(d ?? null)
   } catch (err) {
     const msg = String((err as Error)?.message ?? '')
     const left = o.retries ?? 1

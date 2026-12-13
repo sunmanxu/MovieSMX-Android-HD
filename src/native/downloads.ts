@@ -75,24 +75,30 @@ interface GhRelease {
   assets?: { name?: string; size?: number; browser_download_url?: string }[]
 }
 
+/** GitHub API 的备用线路：直连被 RST 时靠这两个公共加速前缀兜住 */
+const API_MIRRORS = ['', 'https://gh-proxy.com/', 'https://ghfast.top/']
+
 async function one(t: DlTarget): Promise<DlRow> {
-  try {
-    const r = await httpJson<GhRelease>(
-      `https://api.github.com/repos/${t.repo}/releases/latest`,
-      { timeout: 8000, retries: 0, headers: { Accept: 'application/vnd.github+json' } }
-    )
-    const asset = (r.assets ?? []).find((a) => t.assetRe.test(String(a.name ?? '')))
-    if (!r.tag_name || !asset?.browser_download_url) throw new Error('没有可用的资产')
-    return {
-      ...t,
-      version: String(r.tag_name).replace(/^v/i, ''),
-      size: Number(asset.size ?? t.fbSize),
-      url: String(asset.browser_download_url),
-      fresh: true
+  for (let i = 0; i < API_MIRRORS.length; i++) {
+    try {
+      const r = await httpJson<GhRelease>(
+        `${API_MIRRORS[i]}https://api.github.com/repos/${t.repo}/releases/latest`,
+        { timeout: i === 0 ? 6000 : 4500, retries: 0, headers: { Accept: 'application/vnd.github+json' } }
+      )
+      const asset = (r.assets ?? []).find((a) => t.assetRe.test(String(a.name ?? '')))
+      if (!r.tag_name || !asset?.browser_download_url) throw new Error('没有可用的资产')
+      return {
+        ...t,
+        version: String(r.tag_name).replace(/^v/i, ''),
+        size: Number(asset.size ?? t.fbSize),
+        url: String(asset.browser_download_url),
+        fresh: true
+      }
+    } catch {
+      // 这条线路不行，换下一条；全都不行就用兜底值
     }
-  } catch {
-    return { ...t, version: t.fbVersion, size: t.fbSize, url: t.fbUrl, fresh: false }
   }
+  return { ...t, version: t.fbVersion, size: t.fbSize, url: t.fbUrl, fresh: false }
 }
 
 /** 三个端一次拉完，任何一个失败都不影响其它的显示 */

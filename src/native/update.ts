@@ -66,24 +66,36 @@ export function cmpVer(a: string, b: string): number {
 type Res = { reachable: boolean; data: unknown }
 
 /**
+ * GitHub API 的多条线路。
+ *
+ * 直连 api.github.com 在部分网络（尤其开了分应用代理的平板上）会被 RST，
+ * 表现为点了版本号只回「没连上」。这几个前缀是公共加速，转发 API 也行，
+ * 按顺序试，哪条先通就用哪条。
+ */
+const API_MIRRORS = ['', 'https://gh-proxy.com/', 'https://ghfast.top/']
+
+/**
  * 走原生 httpJson（CapacitorHttp / OkHttp），不走 WebView 的 fetch。
  * WebView 里 fetch 打 api.github.com 会被 CORS 和证书链两头卡，表现就是「点了没反应」；
  * 换原生通道后和采集站用的是同一条路，超时也能干净地回到上层。
  */
-async function getJson(url: string, ms = 8000): Promise<Res> {
-  try {
-    const data = await httpJson<unknown>(url, {
-      timeout: ms,
-      retries: 0,
-      headers: { Accept: 'application/vnd.github+json' }
-    })
-    return { reachable: true, data }
-  } catch (e) {
-    // 4xx/3xx 说明网是通的，只是这个接口没给东西（限速 403、仓库空 404），别当成断网
-    const msg = String((e as Error)?.message ?? '')
-    if (/HTTP [23-4]\d\d/.test(msg)) return { reachable: true, data: null }
-    return { reachable: false, data: null }
+async function getJson(url: string, ms = 6000): Promise<Res> {
+  for (let i = 0; i < API_MIRRORS.length; i++) {
+    const prefix = API_MIRRORS[i]
+    try {
+      const data = await httpJson<unknown>(prefix + url, {
+        timeout: i === 0 ? ms : 4500,
+        retries: 0,
+        headers: { Accept: 'application/vnd.github+json' }
+      })
+      return { reachable: true, data }
+    } catch (e) {
+      // 4xx/3xx 说明网是通的，只是这个接口没给东西（限速 403、仓库空 404），别当成断网
+      const msg = String((e as Error)?.message ?? '')
+      if (/HTTP [23-4]\d\d/.test(msg)) return { reachable: true, data: null }
+    }
   }
+  return { reachable: false, data: null }
 }
 
 interface GhRelease {

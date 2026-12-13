@@ -14,7 +14,7 @@ import { httpBuffer, httpText } from './http'
 
 const BAD_KEY = 'moviesmx:bad-cdn'
 /** 域名黑名单有效期：过了就再试一次，免得 CDN 换了策略还一直被记着 */
-const BAD_TTL = 12 * 3600_000
+const BAD_TTL = 30 * 60_000
 
 type BadMap = Record<string, number>
 
