@@ -20,16 +20,19 @@ export interface ApkSource {
 }
 
 /**
- * 安装包的多条下载线路。
+ * 安装包的多条下载线路，按实测可用性排序。
  *
  * GitHub 直连在国内不走代理时经常只有几十 KB/s，58MB 的包要下半小时。
- * 这里挂几个公共加速前缀，下载时按「直连 → 镜像」的顺序试，速度起不来就自动换下一条。
+ * 这里挂几个公共加速前缀，下载时按顺序试，速度起不来就自动换下一条。
  * 镜像只做转发，包本身还是 GitHub 上那个；下完原生层会校验 zip 头，防止镜像回错误页。
+ *
+ * 2026-12 实测：gh-proxy.com 可用；ghproxy.net / ghfast.top / moeyy 在这条网络下超时，
+ * 留在列表里当兜底，不通就由换线逻辑跳过。
  */
 const MIRRORS: { name: string; prefix: string }[] = [
   { name: 'GitHub 直连', prefix: '' },
-  { name: 'ghproxy.net', prefix: 'https://ghproxy.net/' },
   { name: 'gh-proxy.com', prefix: 'https://gh-proxy.com/' },
+  { name: 'ghproxy.net', prefix: 'https://ghproxy.net/' },
   { name: 'ghfast.top', prefix: 'https://ghfast.top/' },
   { name: 'moeyy 镜像', prefix: 'https://github.moeyy.xyz/' }
 ]

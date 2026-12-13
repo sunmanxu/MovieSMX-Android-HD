@@ -245,7 +245,7 @@ public class ShellPlugin extends Plugin {
             URL u = new URL(cur);
             HttpURLConnection c = (HttpURLConnection) u.openConnection();
             c.setInstanceFollowRedirects(false);
-            c.setConnectTimeout(15000);
+            c.setConnectTimeout(10000);
             c.setReadTimeout(30000);
             c.setRequestProperty("User-Agent", "MovieSMX-Android");
             c.setRequestProperty("Accept", "*/*");
