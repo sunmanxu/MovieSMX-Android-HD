@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Icon } from '@/components/Icon'
+import { DL_TARGETS, fmtSize, resolveDownloads, type DlRow } from '@native/downloads'
 import {
   addSub,
   loadSubs,
@@ -26,6 +27,46 @@ export function Settings(): JSX.Element {
   /** 弹幕服务地址（平板连 PC 的 9322），改完点保存才生效 */
   const [dmBase, setDmBase] = useState(() => window.api.danmakuBase())
   const [dmProbe, setDmProbe] = useState('')
+
+  /** 各端安装包：先用兜底值铺上，GitHub 有回应再换成最新的版本 / 体积 / 地址 */
+  const [dl, setDl] = useState<DlRow[]>(() =>
+    DL_TARGETS.map((t) => ({
+      ...t,
+      version: t.fbVersion,
+      size: t.fbSize,
+      url: t.fbUrl,
+      fresh: false
+    }))
+  )
+  const [copied, setCopied] = useState('')
+
+  useEffect(() => {
+    let alive = true
+    void resolveDownloads().then((rows) => {
+      if (alive) setDl(rows)
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  /** 复制直链：WebView 里 clipboard 偶尔不给用，退回老办法 */
+  async function copyLink(id: string, url: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(url)
+    } catch {
+      const ta = document.createElement('textarea')
+      ta.value = url
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand('copy')
+      document.body.removeChild(ta)
+    }
+    setCopied(id)
+    window.setTimeout(() => setCopied(''), 1800)
+  }
 
   const siteCount = subs.reduce((n, s) => n + s.sites.length, 0)
   const liveCount = subs.reduce((n, s) => n + s.live.length, 0)
@@ -349,6 +390,43 @@ export function Settings(): JSX.Element {
           </div>
           <div className="muted" style={{ marginTop: 8 }}>
             {dmProbe || '留空就走内置服务：出门、离开家里 Wi-Fi 也能有弹幕。想强制用 PC 就在这儿填 PC 地址。'}
+          </div>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="section-head">
+          <h3 className="section-title">下载各端</h3>
+          <span className="section-more muted">PC 装电脑版，手机装竖屏版，平板装横屏版</span>
+        </div>
+        <div className="panel dl-panel">
+          {dl.map((r) => (
+            <div className="dl-row" key={r.id}>
+              <div className="dl-info">
+                <span className="dl-name">{r.name}</span>
+                <span className="dl-sub muted">{r.sub}</span>
+              </div>
+              <div className="dl-meta">
+                <span className="mono">v{r.version}</span>
+                <span className="dl-size muted">{fmtSize(r.size)}</span>
+              </div>
+              <div className="dl-acts">
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  title={r.url}
+                  onClick={() => void window.api.openExternal(r.url)}
+                >
+                  <Icon name="download" size={13} /> {r.id === 'pc' ? '下载安装包' : '下载 APK'}
+                </button>
+                <button type="button" className="btn btn-sm" onClick={() => void copyLink(r.id, r.url)}>
+                  {copied === r.id ? '已复制' : '复制直链'}
+                </button>
+              </div>
+            </div>
+          ))}
+          <div className="dl-note muted">
+            点「下载」会用系统浏览器打开 GitHub 直链。手机上第一次装会提示「未知来源应用」，允许一次就行；平板上如果正装着同一个版本，会跳系统「是否覆盖安装」，直接确认。
           </div>
         </div>
       </section>
