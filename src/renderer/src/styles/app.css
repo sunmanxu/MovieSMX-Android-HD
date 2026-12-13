@@ -267,14 +267,6 @@ a {
   font-size: 11px;
 }
 
-.sidebar-foot {
-  margin-top: auto;
-  padding: 10px 8px 2px;
-  font-size: 11px;
-  color: var(--text-4);
-  line-height: 1.5;
-}
-
 .app-main {
   flex: 1;
   min-width: 0;
