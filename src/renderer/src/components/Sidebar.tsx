@@ -16,7 +16,8 @@ const NAV = [
 /** 详情页、搜索结果算「首页」那一路，导航别丢了选中态 */
 const AS_HOME = [/^\/detail\//, /^\/search/, /^\/play\//, /^\/categories/]
 
-const REPO = 'https://github.com/sunmanxu/MovieSMX'
+/** 平板端自己的仓库，不是桌面版的 MovieSMX */
+const REPO = 'https://github.com/sunmanxu/MovieSMX-Android-HD'
 
 export function Sidebar(): JSX.Element {
   const subs = useStore((s) => s.subs)
@@ -30,8 +31,8 @@ export function Sidebar(): JSX.Element {
         <button
           type="button"
           className="logo-btn"
-          title="在浏览器里打开 GitHub 仓库"
-          aria-label="打开 MovieSMX 的 GitHub 仓库"
+          title="在浏览器里打开平板版 GitHub 仓库"
+          aria-label="打开 MovieSMX 平板版的 GitHub 仓库"
           onClick={() => void window.api.openExternal(REPO)}
         >
           <img src={logo64} srcSet={`${logo64} 1x, ${logo128} 2x`} alt="MovieSMX" draggable={false} />

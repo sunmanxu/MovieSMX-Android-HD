@@ -368,10 +368,12 @@ export function Settings(): JSX.Element {
               <button
                 type="button"
                 className="link-btn"
-                title="在浏览器里打开 GitHub 仓库"
-                onClick={() => void window.api.openExternal('https://github.com/sunmanxu/MovieSMX')}
+                title="在浏览器里打开平板版 GitHub 仓库"
+                onClick={() =>
+                  void window.api.openExternal('https://github.com/sunmanxu/MovieSMX-Android-HD')
+                }
               >
-                github.com/sunmanxu/MovieSMX
+                github.com/sunmanxu/MovieSMX-Android-HD
               </button>
             </div>
           </div>
