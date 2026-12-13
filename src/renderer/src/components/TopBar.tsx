@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import type { UpdateInfo } from '@shared/types'
 import { useStore } from '@/store'
 import { Icon } from './Icon'
 import { UpdateDialog } from './UpdateDialog'
+import { AndroidUpdateDialog } from './AndroidUpdateDialog'
 
 export function TopBar(): JSX.Element {
   const navigate = useNavigate()
@@ -13,8 +15,11 @@ export function TopBar(): JSX.Element {
   /** idle 还没查 / checking 查着 / new 有新版本 / latest 已经最新 / fail 查不到 */
   const [upd, setUpd] = useState<'idle' | 'checking' | 'new' | 'latest' | 'fail'>('idle')
   const [latest, setLatest] = useState('')
+  /** 平板端记下整条更新信息，App 内下载要用资产地址 */
+  const [updInfo, setUpdInfo] = useState<UpdateInfo | null>(null)
+  const [andOpen, setAndOpen] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
-  /** 平板端：状态直接挂在按钮上，点「有更新版本」去 GitHub Release */
+  /** 平板端：状态直接挂在按钮上，点「有更新版本」在 App 内下载安装 */
   const isAndroid = info?.platform === 'android'
 
   const check = useCallback(() => {
@@ -22,6 +27,7 @@ export function TopBar(): JSX.Element {
     void window.api.update
       .check()
       .then((r) => {
+        setUpdInfo(r)
         if (r.hasUpdate) {
           setLatest(r.latest ?? '')
           setUpd('new')
@@ -78,17 +84,14 @@ export function TopBar(): JSX.Element {
         ? '有新版本'
         : '检查更新'
 
-  /** 平板：有更新就去 Release 页，其它点一下重新检查；桌面：仍走原来的更新弹窗 */
+  /** 平板：有更新就在 App 内下载安装，其它点一下重新检查；桌面：仍走原来的更新弹窗 */
   function onUpdClick(): void {
     if (!isAndroid) {
       setUpdOpen(true)
       return
     }
-    if (upd === 'new') {
-      const url = `https://github.com/sunmanxu/MovieSMX-Android-HD/releases/latest`
-      const opener = window.api as unknown as { openExternal?: (u: string) => Promise<void> }
-      if (opener.openExternal) void opener.openExternal(url)
-      else window.open(url, '_blank')
+    if (upd === 'new' && updInfo) {
+      setAndOpen(true)
       return
     }
     if (upd !== 'checking') check()
@@ -149,6 +152,15 @@ export function TopBar(): JSX.Element {
         <UpdateDialog
           onClose={() => {
             setUpdOpen(false)
+          }}
+        />
+      ) : null}
+
+      {andOpen && updInfo ? (
+        <AndroidUpdateDialog
+          info={updInfo}
+          onClose={() => {
+            setAndOpen(false)
           }}
         />
       ) : null}
