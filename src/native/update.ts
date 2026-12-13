@@ -1,4 +1,5 @@
 import type { UpdateInfo } from '@shared/types'
+import { httpJson } from './http'
 
 /**
  * 从 GitHub 查最新版本（公开仓库，匿名 API 即可，60 次/小时够用）。
@@ -64,21 +65,24 @@ export function cmpVer(a: string, b: string): number {
 
 type Res = { reachable: boolean; data: unknown }
 
-async function getJson(url: string, ms = 9000): Promise<Res> {
-  const ctl = new AbortController()
-  const timer = setTimeout(() => ctl.abort(), ms)
+/**
+ * 走原生 httpJson（CapacitorHttp / OkHttp），不走 WebView 的 fetch。
+ * WebView 里 fetch 打 api.github.com 会被 CORS 和证书链两头卡，表现就是「点了没反应」；
+ * 换原生通道后和采集站用的是同一条路，超时也能干净地回到上层。
+ */
+async function getJson(url: string, ms = 8000): Promise<Res> {
   try {
-    const r = await fetch(url, {
-      signal: ctl.signal,
-      cache: 'no-store',
+    const data = await httpJson<unknown>(url, {
+      timeout: ms,
+      retries: 0,
       headers: { Accept: 'application/vnd.github+json' }
     })
-    if (!r.ok) return { reachable: true, data: null }
-    return { reachable: true, data: await r.json() }
-  } catch {
+    return { reachable: true, data }
+  } catch (e) {
+    // 4xx/3xx 说明网是通的，只是这个接口没给东西（限速 403、仓库空 404），别当成断网
+    const msg = String((e as Error)?.message ?? '')
+    if (/HTTP [23-4]\d\d/.test(msg)) return { reachable: true, data: null }
     return { reachable: false, data: null }
-  } finally {
-    clearTimeout(timer)
   }
 }
 

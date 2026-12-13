@@ -22,20 +22,41 @@ export function TopBar(): JSX.Element {
   /** 平板端：状态直接挂在按钮上，点「有更新版本」在 App 内下载安装 */
   const isAndroid = info?.platform === 'android'
 
-  const check = useCallback(() => {
+  /** 手动点了一次的结果提示：查完两秒内显示「已是最新」/「没连上」，之后收回版本号 */
+  const [tapMsg, setTapMsg] = useState<'' | 'ok' | 'fail'>('')
+  const tapTimer = useRef(0)
+
+  const check = useCallback((announce = false) => {
     setUpd('checking')
+    if (announce) {
+      window.clearTimeout(tapTimer.current)
+      setTapMsg('')
+    }
+    const done = (r: UpdateInfo): void => {
+      setUpdInfo(r)
+      if (r.hasUpdate) {
+        setLatest(r.latest ?? '')
+        setUpd('new')
+      } else {
+        setUpd(r.ok ? 'latest' : 'fail')
+      }
+      if (announce) {
+        setTapMsg(r.hasUpdate ? '' : r.ok ? 'ok' : 'fail')
+        window.clearTimeout(tapTimer.current)
+        tapTimer.current = window.setTimeout(() => setTapMsg(''), 2200)
+      }
+    }
     void window.api.update
       .check()
-      .then((r) => {
-        setUpdInfo(r)
-        if (r.hasUpdate) {
-          setLatest(r.latest ?? '')
-          setUpd('new')
-        } else {
-          setUpd(r.ok ? 'latest' : 'fail')
+      .then(done)
+      .catch(() => {
+        setUpd('fail')
+        if (announce) {
+          setTapMsg('fail')
+          window.clearTimeout(tapTimer.current)
+          tapTimer.current = window.setTimeout(() => setTapMsg(''), 2200)
         }
       })
-      .catch(() => setUpd('fail'))
   }, [])
 
   // 每次开软件都先查一遍，界面不用点
@@ -80,8 +101,20 @@ export function TopBar(): JSX.Element {
       setAndOpen(true)
       return
     }
-    if (upd !== 'checking') check()
+    if (upd !== 'checking') check(true)
   }
+
+  /** 按钮上显示的字：检查中 → 有更新 → 点完的临时提示 → 版本号 */
+  const updLabel =
+    upd === 'checking'
+      ? '检查中…'
+      : upd === 'new'
+        ? '有更新版本'
+        : tapMsg === 'ok'
+          ? '已是最新'
+          : tapMsg === 'fail'
+            ? '没连上'
+            : `V${info?.version ?? ''}`
 
   return (
     <header className="topbar">
@@ -109,17 +142,19 @@ export function TopBar(): JSX.Element {
 
       <button
         type="button"
-        className={`upd-btn${upd === 'new' ? ' is-new' : ''}`}
+        className={`upd-btn${upd === 'new' ? ' is-new' : ''}${upd === 'checking' ? ' is-busy' : ''}${tapMsg ? ' is-tap' : ''}`}
         title={
           upd === 'new'
             ? `发现新版本${latest ? ` v${latest}` : ''}，点这里更新`
-            : upd === 'latest'
-              ? `已经是最新版本${info?.version ? ` v${info.version}` : ''}`
-              : '检查更新（从 GitHub 查最新版本）'
+            : upd === 'checking'
+              ? '正在检查更新'
+              : upd === 'fail'
+                ? '上次没连上 GitHub，点一下重试'
+                : `已经是最新版本${info?.version ? ` v${info.version}` : ''}，点一下再查一次`
         }
         onClick={onUpdClick}
       >
-        {upd === 'new' ? '有更新版本' : `V${info?.version ?? ''}`}
+        {updLabel}
       </button>
 
       {updOpen ? (
