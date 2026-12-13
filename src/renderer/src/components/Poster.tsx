@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { imgUrl } from '@/lib/img'
 import { metaKeyOf } from '@/lib/rating'
 import { altPics } from '@/lib/picFix'
+import { forgetNativeFail, nativeImage, nativeImgMode, setNativeImgMode } from '@native/imgCache'
 import { touchRating, useStore } from '@/store'
 
 interface Props {
@@ -43,6 +44,11 @@ export function Poster({ src, name, year, sub, siteId, vodId, className, noBadge
   const [retry, setRetry] = useState(0)
   const retryRef = useRef(0)
   const askedAlt = useRef(false)
+  /** 原生通道取回来的 blob 地址：WebView 直连失败后用它顶上 */
+  const [blobSrc, setBlobSrc] = useState('')
+  const nativeTried = useRef(false)
+  /** 全局模式：一旦某张图直连失败，后面整屏都改走原生通道，不再一张张等超时 */
+  const [nativeOn, setNativeOn] = useState(nativeImgMode())
   const box = useRef<HTMLDivElement>(null)
   const key = year !== undefined ? metaKeyOf(name, year) : ''
   const rating = useStore((s) => (key ? s.ratings[key] : undefined))
@@ -83,6 +89,26 @@ export function Poster({ src, name, year, sub, siteId, vodId, className, noBadge
   for (const a of alts) chain.push(imgUrl(a))
   const finalSrc = chain[idx] ?? ''
 
+  /** 全链都走不通：最后试一次原生通道取图；连它也失败才认输给首字占位 */
+  const giveUp = useCallback((): void => {
+    if (!nativeTried.current && src && isHttp(src)) {
+      nativeTried.current = true
+      void nativeImage(src).then((u) => {
+        if (u) {
+          setBlobSrc(u)
+          setBroken(false)
+          // 这张能救活，说明这台设备的 WebView 走不通图床，整屏都切原生
+          setNativeImgMode(true)
+          setNativeOn(true)
+        } else {
+          setBroken(true)
+        }
+      })
+      return
+    }
+    setBroken(true)
+  }, [src])
+
   /** 往下退一级：链走完了再去捞别站海报，最后才认输显示首字 */
   const stepDown = useCallback((): void => {
     setLoaded(false)
@@ -95,12 +121,28 @@ export function Poster({ src, name, year, sub, siteId, vodId, className, noBadge
       askedAlt.current = true
       void altPics(name, siteId, vodId).then((list) => {
         if (list.length) setAlts(list)
-        else setBroken(true)
+        else giveUp()
       })
       return
     }
-    setBroken(true)
-  }, [idx, chain.length, name, siteId, vodId])
+    giveUp()
+  }, [idx, chain.length, name, siteId, vodId, giveUp])
+
+  // 已经切到原生模式：滚进视野就直接走原生通道，不再先等 WebView 失败一轮
+  useEffect(() => {
+    if (!near || !nativeOn || blobSrc || !src || !isHttp(src)) return
+    let alive = true
+    void nativeImage(src).then((u) => {
+      if (!alive) return
+      if (u) {
+        setBlobSrc(u)
+        setBroken(false)
+      }
+    })
+    return () => {
+      alive = false
+    }
+  }, [near, nativeOn, src, blobSrc])
 
   /**
    * 图挂了先原地重试两次再说。
@@ -122,12 +164,12 @@ export function Poster({ src, name, year, sub, siteId, vodId, className, noBadge
   // 地址有时候既不 load 也不 error（图床把请求挂住），光靠 onError 会留一块空白。
   // 给 8 秒再不出图就先原地重试，重试用完才往下退一级。
   useEffect(() => {
-    if (!near || loaded || broken || !finalSrc) return
+    if (!near || loaded || broken || blobSrc || !finalSrc) return
     const t = window.setTimeout(() => {
       if (!retryLater()) stepDown()
     }, 8000)
     return () => window.clearTimeout(t)
-  }, [near, loaded, broken, finalSrc, retry, stepDown])
+  }, [near, loaded, broken, blobSrc, finalSrc, retry, stepDown])
 
   /**
    * 认输之后别钉死。开机那一瞬间几百张图一起进场，图床稍微慢半拍就会有一批判死，
@@ -142,6 +184,9 @@ export function Poster({ src, name, year, sub, siteId, vodId, className, noBadge
       heals.current += 1
       askedAlt.current = false
       retryRef.current = 0
+      nativeTried.current = false
+      if (src) forgetNativeFail(src)
+      setBlobSrc('')
       setAlts([])
       setIdx(0)
       setRetry(0)
@@ -158,18 +203,20 @@ export function Poster({ src, name, year, sub, siteId, vodId, className, noBadge
     }
   }, [broken])
 
-  const show = !broken && Boolean(finalSrc)
+  const show = !broken && Boolean(blobSrc || finalSrc)
   // 重试时给 URL 挂个小尾巴：换一次浏览器缓存键，免得又拿到刚才那个 404
   const imgSrc = retry > 0 ? `${finalSrc}${finalSrc.includes('?') ? '&' : '?'}rt=${retry}` : finalSrc
+  /** 原生通道取回的 blob 优先，WebView 直连地址兜底 */
+  const shownSrc = blobSrc || imgSrc
   return (
     <div className={`poster${className ? ` ${className}` : ''}`} ref={box}>
       {/* 占位常驻在最底层：图没到位时它顶着，图淡入后自然盖住 */}
       <span className="poster-ph">{name.slice(0, 1)}</span>
       {show && near ? (
         <img
-          key={retry}
+          key={blobSrc || retry}
           className={loaded ? 'in' : ''}
-          src={imgSrc}
+          src={shownSrc}
           alt={name}
           decoding="async"
           referrerPolicy="no-referrer"
@@ -178,6 +225,16 @@ export function Poster({ src, name, year, sub, siteId, vodId, className, noBadge
             setLoaded(true)
           }}
           onError={() => {
+            // 已经在画原生取回的 blob：这时报错说明 blob 本身废了，直接认输，别重试
+            if (blobSrc) {
+              setBroken(true)
+              return
+            }
+            // 已切到原生模式：直连失败是预期内的，等原生那边结果，不做原地重试
+            if (nativeOn) {
+              giveUp()
+              return
+            }
             if (!retryLater()) stepDown()
           }}
         />
