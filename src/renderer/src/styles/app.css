@@ -574,7 +574,8 @@ body.mx-idle .art-video-player .art-bottom .art-progress {
 .page {
   max-width: 1560px;
   margin: 0 auto;
-  padding: 24px 28px 56px;
+  /* 顶部不留 padding：cat-bar 要能从内容区最上沿起就吸顶，滚动时不会往上缩一下 */
+  padding: 0 28px 56px;
   animation: fade-in 220ms var(--ease-out);
 }
 
@@ -590,7 +591,7 @@ body.mx-idle .art-video-player .art-bottom .art-progress {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 20px;
+  margin: 14px 0 20px;
 }
 
 .page-title {
@@ -3134,8 +3135,9 @@ a.section-more:hover {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin: 2px -28px 18px;
-  padding: 12px 28px 14px;
+  /* 间隙全放元素内部：吸顶时盒子原地不动，不会出现往上缩一下 */
+  margin: 0 -28px 16px;
+  padding: 16px 28px 12px;
   /* 底板做实：滚上去的内容一律被挡住，不留半截残影；不要再加分隔线 */
   background: var(--bg);
 }
