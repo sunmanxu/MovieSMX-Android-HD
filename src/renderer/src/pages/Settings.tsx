@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import qrcode from 'qrcode-generator'
 import { Icon } from '@/components/Icon'
 import { DL_TARGETS, fmtSize, resolveDownloads, type DlRow } from '@native/downloads'
 import {
@@ -39,6 +40,8 @@ export function Settings(): JSX.Element {
     }))
   )
   const [copied, setCopied] = useState('')
+  /** 扫码下载弹窗：码里放的就是手机端最新 APK 直链 */
+  const [qrOpen, setQrOpen] = useState(false)
 
   useEffect(() => {
     let alive = true
@@ -67,6 +70,20 @@ export function Settings(): JSX.Element {
     setCopied(id)
     window.setTimeout(() => setCopied(''), 1800)
   }
+
+  /** 扫码那张码给手机端：手机扫平板上的码，直接下手机版 */
+  const phoneRow = dl.find((r) => r.id === 'phone') ?? dl[0]
+  const qrSvg = useMemo(() => {
+    if (!qrOpen) return ''
+    try {
+      const qr = qrcode(0, 'M')
+      qr.addData(phoneRow.url)
+      qr.make()
+      return qr.createSvgTag({ cellSize: 8, margin: 4, scalable: true })
+    } catch {
+      return ''
+    }
+  }, [qrOpen, phoneRow.url])
 
   const siteCount = subs.reduce((n, s) => n + s.sites.length, 0)
   const liveCount = subs.reduce((n, s) => n + s.live.length, 0)
@@ -397,7 +414,12 @@ export function Settings(): JSX.Element {
       <section className="section">
         <div className="section-head">
           <h3 className="section-title">下载各端</h3>
-          <span className="section-more muted">PC 装电脑版，手机装竖屏版，平板装横屏版</span>
+          <div className="section-head-right">
+            <span className="section-more muted">PC 装电脑版，手机装竖屏版，平板装横屏版</span>
+            <button type="button" className="btn btn-sm" onClick={() => setQrOpen(true)}>
+              <Icon name="qr" size={14} /> 扫码下载
+            </button>
+          </div>
         </div>
         <div className="panel dl-panel">
           {dl.map((r) => (
@@ -429,6 +451,34 @@ export function Settings(): JSX.Element {
             点「下载」会用系统浏览器打开 GitHub 直链。手机上第一次装会提示「未知来源应用」，允许一次就行；平板上如果正装着同一个版本，会跳系统「是否覆盖安装」，直接确认。
           </div>
         </div>
+
+        {qrOpen ? (
+          <div className="dl-qr-mask" onClick={() => setQrOpen(false)}>
+            <div className="dl-qr-card" onClick={(e) => e.stopPropagation()}>
+              <div className="dl-qr-head">
+                <span className="dl-qr-title">手机扫码下载</span>
+                <button type="button" className="dl-qr-x" onClick={() => setQrOpen(false)}>
+                  <Icon name="close" size={15} />
+                </button>
+              </div>
+              {qrSvg ? (
+                <div className="dl-qr-code" dangerouslySetInnerHTML={{ __html: qrSvg }} />
+              ) : (
+                <div className="dl-qr-code dl-qr-fail muted">码没生成出来，用上面的「下载 APK」也行</div>
+              )}
+              <div className="dl-qr-meta">
+                <span className="mono">安卓手机端 v{phoneRow.version}</span>
+                <span className="muted">{fmtSize(phoneRow.size)}</span>
+              </div>
+              <div className="dl-qr-tip muted">
+                手机相机或浏览器扫这个码，直接下手机竖屏版。要是想给别的平板装，扫了之后改用上面平板那行的直链。
+              </div>
+              <button type="button" className="btn btn-sm" onClick={() => void copyLink('qr', phoneRow.url)}>
+                {copied === 'qr' ? '已复制' : '复制直链'}
+              </button>
+            </div>
+          </div>
+        ) : null}
       </section>
 
       <section className="section">
