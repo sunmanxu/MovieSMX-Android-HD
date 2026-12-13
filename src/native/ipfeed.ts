@@ -26,6 +26,8 @@ interface Pool {
 }
 
 const TTL = 12 * 3600_000
+/** 空片池不当成有效缓存：上次没扫到多半是网络抽风，隔十分钟再扫一遍 */
+const EMPTY_TTL = 10 * 60_000
 /** 扫几个站：5 个刚好覆盖到能用的站，又不会把请求量拉爆 */
 const SCAN_SITES = 4
 /** 一次调用扫几个关键词 */
@@ -173,7 +175,8 @@ export interface IpFeedResult {
 export async function ipFeed(owner: Owner, force = false): Promise<IpFeedResult> {
   const f = await store()
   const pool = f.get()[owner]
-  if (!force && pool && Date.now() - pool.at < TTL) {
+  const ttl = pool?.items.length ? TTL : EMPTY_TTL
+  if (!force && pool && Date.now() - pool.at < ttl) {
     return { items: pool.items, running: false, done: 0, total: 0, at: pool.at }
   }
 
@@ -187,6 +190,17 @@ export async function ipFeed(owner: Owner, force = false): Promise<IpFeedResult>
   }
 
   const st = stateOf(owner)
+
+  /**
+   * 第一次进来别让界面干等：先把「正在扫 0/N」交出去，扫描扔后台跑。
+   * 之前是 await 完第一批（6 个关键词 × 4 个站，最长要等七八秒）才回话，
+   * 那几秒里界面空着，看着就像「这个分类没有片」。
+   */
+  if (st.cursor === 0 && !st.items.length) {
+    if (!st.busy) void bite(st)
+    return { items: [], running: true, done: 0, total: st.keywords.length, at: 0 }
+  }
+
   await bite(st)
 
   const fresh = f.get()[owner]

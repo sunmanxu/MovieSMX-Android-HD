@@ -62,6 +62,9 @@ export function IpCategory({ owner }: { owner: Owner }): JSX.Element {
   })
   const [items, setItems] = useState<Vod[]>([])
   const [scan, setScan] = useState({ running: false, done: 0, total: 0, at: 0 })
+  /** 第一次拿到主进程回话之前，别把「没扫到片」的空态亮出来 */
+  const [ready, setReady] = useState(false)
+  const [failed, setFailed] = useState(false)
   const [tick, setTick] = useState(0)
   const alive = useRef(true)
   const forceRef = useRef(false)
@@ -79,9 +82,15 @@ export function IpCategory({ owner }: { owner: Owner }): JSX.Element {
         if (!alive.current) return
         setItems(r.items)
         setScan({ running: r.running, done: r.done, total: r.total, at: r.at })
-        if (r.running) timer = window.setTimeout(() => void pull(), 250)
+        setReady(true)
+        setFailed(false)
+        if (r.running) timer = window.setTimeout(() => void pull(), 400)
       } catch {
-        if (alive.current) setScan((s) => ({ ...s, running: false }))
+        if (alive.current) {
+          setScan((s) => ({ ...s, running: false }))
+          setReady(true)
+          setFailed(true)
+        }
       }
     }
     void pull()
@@ -243,13 +252,14 @@ export function IpCategory({ owner }: { owner: Owner }): JSX.Element {
           ))}
         </div>
 
-        {scan.running ? (
+        {!ready ? (
           <span className="cat-count">
-            <span className="spin" /> 正在扫片源 {scan.done}/{scan.total}
+            <span className="spin" /> 正在加载…
           </span>
         ) : pool.length ? (
           <span className="cat-count">
             {pool.length} 部{sort === 'rating' ? ` · 已评分 ${ratedCount}` : ''}
+            {scan.running ? ' · 还在扫' : ''}
           </span>
         ) : null}
 
@@ -260,6 +270,8 @@ export function IpCategory({ owner }: { owner: Owner }): JSX.Element {
             title="重新扫一遍片源"
             onClick={() => {
               forceRef.current = true
+              setReady(false)
+              setFailed(false)
               setScan({ running: true, done: 0, total: 0, at: 0 })
               setTick((n) => n + 1)
             }}
@@ -362,7 +374,20 @@ export function IpCategory({ owner }: { owner: Owner }): JSX.Element {
         </div>
       ) : null}
 
-      {!pool.length && scan.running ? (
+      {!pool.length && !failed && (!ready || scan.running) ? (
+        <div className="ip-loading">
+          <span className="spin" />
+          <span>
+            {!ready
+              ? `正在加载${label}片源`
+              : scan.total
+                ? `正在从片源里搜「${label}」（${scan.done}/${scan.total}）`
+                : `正在从片源里搜「${label}」`}
+          </span>
+        </div>
+      ) : null}
+
+      {!pool.length && !failed && (!ready || scan.running) ? (
         <div className="home-grid cat-grid">
           {Array.from({ length: 12 }, (_, i) => (
             <div className="vod-card" key={i}>
@@ -375,7 +400,27 @@ export function IpCategory({ owner }: { owner: Owner }): JSX.Element {
         </div>
       ) : null}
 
-      {!pool.length && !scan.running ? (
+      {failed && !pool.length ? (
+        <div className="cat-empty">
+          <Icon name="folder" size={24} />
+          <p>片源没连上，没拿到{label}的片单，点「重扫」再试一次</p>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => {
+              forceRef.current = true
+              setFailed(false)
+              setReady(false)
+              setScan({ running: true, done: 0, total: 0, at: 0 })
+              setTick((n) => n + 1)
+            }}
+          >
+            <Icon name="refresh" size={13} /> 重扫
+          </button>
+        </div>
+      ) : null}
+
+      {ready && !failed && !pool.length && !scan.running ? (
         <div className="cat-empty">
           <Icon name="folder" size={24} />
           <p>
